@@ -1,0 +1,2517 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>StockTrack Frigorífico — Monitor Histórico de Pasillos (C2P - C4P)</title>
+
+  <!-- Fuente Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+
+  <!-- Chart.js CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+
+  <!-- SheetJS (xlsx) CDN -->
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+
+  <!-- jsPDF + AutoTable CDN (Generación de Reportes PDF) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+
+  <!-- Lucide Icons CDN -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 font-sans antialiased min-h-screen flex flex-col selection:bg-cyan-500/30 selection:text-cyan-200">
+
+  <!-- ==================== HEADER FIJO ==================== -->
+  <header class="sticky top-0 z-40 bg-slate-950/90 backdrop-blur-md border-b border-slate-800/80 shadow-lg shadow-black/20">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5">
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+        <!-- Logo y Título -->
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-cyan-500 to-blue-600 flex items-center justify-center shadow-lg shadow-cyan-500/20 shrink-0">
+            <i data-lucide="snowflake" class="w-5 h-5 text-white"></i>
+          </div>
+          <div>
+            <div class="flex items-center gap-2">
+              <h1 class="text-lg sm:text-xl font-bold tracking-tight text-white">StockTrack Frigorífico</h1>
+              <span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-cyan-500/10 text-cyan-400 border border-cyan-500/20">
+                EN LÍNEA
+              </span>
+            </div>
+            <p class="text-xs text-slate-400">Evolución histórica de Pallets y Cajas por Cámara</p>
+          </div>
+        </div>
+
+        <!-- Indicador de Última Actualización + Botones -->
+        <div class="flex flex-wrap items-center justify-between lg:justify-end gap-2.5 sm:gap-3">
+          <!-- Pill de Última Actualización -->
+          <div class="flex items-center gap-2.5 bg-slate-900 border border-slate-800 rounded-xl px-3 py-1.5">
+            <div class="w-7 h-7 rounded-lg bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center shrink-0">
+              <i data-lucide="clock" class="w-4 h-4 text-emerald-400"></i>
+            </div>
+            <div class="leading-tight">
+              <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Última Actualización</div>
+              <div id="headerLastUpdate" class="text-xs font-semibold text-emerald-300">Cargando...</div>
+              <div id="headerLastFile" class="text-[11px] text-slate-400 truncate max-w-[180px] sm:max-w-[230px]">—</div>
+            </div>
+          </div>
+
+          <!-- Acciones -->
+          <div class="flex items-center gap-2">
+            <button id="btnQuickReportPdf" type="button" class="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl text-xs sm:text-sm font-semibold bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/40 transition cursor-pointer">
+              <i data-lucide="file-text" class="w-4 h-4 text-emerald-400"></i>
+              <span class="hidden sm:inline">Reporte PDF</span>
+              <span class="sm:hidden">PDF</span>
+            </button>
+            <button id="btnExportCsv" type="button" class="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl text-xs sm:text-sm font-medium bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-700/80 transition cursor-pointer">
+              <i data-lucide="download" class="w-4 h-4 text-slate-400"></i>
+              <span class="hidden sm:inline">Exportar Historial (CSV)</span>
+              <span class="sm:hidden">CSV</span>
+            </button>
+            <button id="btnOpenUpload" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white shadow-lg shadow-cyan-500/20 transition cursor-pointer">
+              <i data-lucide="upload-cloud" class="w-4 h-4"></i>
+              <span>+ Subir Nuevo Archivo</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- ==================== CONTENIDO PRINCIPAL ==================== -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+    <!-- Banner de corte histórico seleccionado -->
+    <div id="selectedSnapshotBanner" class="hidden bg-blue-950/40 border border-blue-500/30 rounded-2xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 text-sm text-blue-200">
+        <i data-lucide="eye" class="w-4 h-4 text-blue-400 shrink-0"></i>
+        <span>Inspeccionando corte histórico: <strong id="selectedSnapshotLabel" class="text-white"></strong></span>
+      </div>
+      <button id="btnBackToLatest" type="button" class="self-start sm:self-auto text-xs font-semibold px-3 py-1.5 rounded-lg bg-blue-500/20 hover:bg-blue-500/30 text-blue-200 border border-blue-400/30 transition cursor-pointer">
+        Volver al último corte
+      </button>
+    </div>
+
+    <!-- 1. KPIs PRINCIPALES (4 TARJETAS) -->
+    <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <!-- KPI Pallets -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 flex flex-col justify-between shadow-sm">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Total Pallets Actuales</span>
+          <div class="w-9 h-9 rounded-xl bg-cyan-500/10 border border-cyan-500/20 flex items-center justify-center">
+            <i data-lucide="layers" class="w-4 h-4 text-cyan-400"></i>
+          </div>
+        </div>
+        <div class="mt-3 flex items-baseline justify-between gap-2">
+          <div id="kpiPallets" class="text-3xl font-bold text-white">—</div>
+          <div id="kpiPalletsDelta" class="text-xs font-semibold px-2 py-0.5 rounded-full bg-slate-800 text-slate-400">Sin previo</div>
+        </div>
+        <div class="mt-2 text-xs text-slate-500">Pallets únicos en cámaras activas</div>
+      </div>
+
+      <!-- KPI Cajas -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 flex flex-col justify-between shadow-sm">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Total Cajas Actuales</span>
+          <div class="w-9 h-9 rounded-xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-center">
+            <i data-lucide="package" class="w-4 h-4 text-blue-400"></i>
+          </div>
+        </div>
+        <div class="mt-3 flex items-baseline justify-between gap-2">
+          <div id="kpiCajas" class="text-3xl font-bold text-white">—</div>
+          <div id="kpiCajasDelta" class="text-xs font-semibold px-2 py-0.5 rounded-full bg-slate-800 text-slate-400">Sin previo</div>
+        </div>
+        <div class="mt-2 text-xs text-slate-500">Unidades de cajas registradas</div>
+      </div>
+
+      <!-- KPI Kilos -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 flex flex-col justify-between shadow-sm">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Total Kilos Actuales</span>
+          <div class="w-9 h-9 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center">
+            <i data-lucide="scale" class="w-4 h-4 text-emerald-400"></i>
+          </div>
+        </div>
+        <div class="mt-3 flex items-baseline justify-between gap-2">
+          <div id="kpiKilos" class="text-3xl font-bold text-white">—</div>
+          <div id="kpiKilosDelta" class="text-xs font-semibold px-2 py-0.5 rounded-full bg-slate-800 text-slate-400">Sin previo</div>
+        </div>
+        <div class="mt-2 text-xs text-slate-500">Peso neto acumulado (kg)</div>
+      </div>
+
+      <!-- KPI Cargas -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 flex flex-col justify-between shadow-sm">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Cargas Registradas</span>
+          <div class="w-9 h-9 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center">
+            <i data-lucide="history" class="w-4 h-4 text-amber-400"></i>
+          </div>
+        </div>
+        <div class="mt-3 flex items-baseline justify-between gap-2">
+          <div id="kpiSnapshots" class="text-3xl font-bold text-white">—</div>
+          <span id="syncStatusBadge" class="text-xs font-medium text-emerald-400 flex items-center gap-1">
+            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span> Sincronizado
+          </span>
+        </div>
+        <div id="kpiLastUpdateSub" class="mt-2 text-xs text-slate-400 truncate">Última: —</div>
+      </div>
+    </section>
+
+    <!-- 2. ESTADO ACTUAL POR CÁMARA / BODEGA -->
+    <section class="space-y-3">
+      <div class="flex items-center justify-between">
+        <div>
+          <h2 class="text-base sm:text-lg font-bold text-white flex items-center gap-2">
+            <i data-lucide="warehouse" class="w-5 h-5 text-cyan-400"></i>
+            Estado por Cámara / Bodega
+          </h2>
+          <p class="text-xs text-slate-400">Distribución de pallets, cajas y kilos en el corte seleccionado con variación vs. corte anterior</p>
+        </div>
+      </div>
+      <div id="bodegasGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <!-- Renderizado dinámicamente -->
+      </div>
+    </section>
+
+    <!-- 3. GRÁFICOS DE EVOLUCIÓN HISTÓRICA -->
+    <section class="space-y-3">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h2 class="text-base sm:text-lg font-bold text-white flex items-center gap-2">
+            <i data-lucide="trending-up" class="w-5 h-5 text-blue-400"></i>
+            Evolución Histórica por Cámara
+          </h2>
+          <p class="text-xs text-slate-400">Comportamiento cronológico de cajas y pallets a medida que subes nuevos archivos</p>
+        </div>
+        <!-- Controles de gráficos -->
+        <div class="flex flex-wrap items-center gap-2">
+          <select id="chartBodegaFilter" class="bg-slate-900 border border-slate-700 text-slate-200 text-xs rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-cyan-500">
+            <option value="ALL">Todas las cámaras</option>
+          </select>
+          <label class="inline-flex items-center gap-2 bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-300 cursor-pointer select-none">
+            <input id="toggleTotalLine" type="checkbox" checked class="rounded border-slate-600 bg-slate-800 text-cyan-500 focus:ring-cyan-500" />
+            <span>Mostrar línea Total</span>
+          </label>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <!-- Gráfico Cajas -->
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5">
+          <div class="flex items-center justify-between mb-3">
+            <h3 class="text-sm font-semibold text-white">Evolución de Cajas por Cámara</h3>
+            <span class="text-[11px] text-slate-400">Eje X: Fecha/Hora</span>
+          </div>
+          <div class="relative h-64 sm:h-72 w-full">
+            <canvas id="chartCajas"></canvas>
+          </div>
+        </div>
+
+        <!-- Gráfico Pallets -->
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5">
+          <div class="flex items-center justify-between mb-3">
+            <h3 class="text-sm font-semibold text-white">Evolución de Pallets por Cámara</h3>
+            <span class="text-[11px] text-slate-400">Eje X: Fecha/Hora</span>
+          </div>
+          <div class="relative h-64 sm:h-72 w-full">
+            <canvas id="chartPallets"></canvas>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. COMPARADOR DE MOVIMIENTOS ENTRE CARGAS (SOLO SI >= 2 CARGAS) -->
+    <section id="diffSection" class="hidden space-y-3">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div>
+          <h2 class="text-base sm:text-lg font-bold text-white flex items-center gap-2">
+            <i data-lucide="git-compare" class="w-5 h-5 text-amber-400"></i>
+            Comparador de Movimientos de Pallets
+          </h2>
+          <p id="diffSubtitle" class="text-xs text-slate-400">Comparando corte seleccionado vs. corte inmediatamente anterior</p>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <!-- Ingresaron -->
+        <div class="bg-slate-900 border border-emerald-500/25 rounded-2xl p-4">
+          <div class="flex items-center justify-between mb-3">
+            <span class="text-xs font-bold uppercase tracking-wider text-emerald-400 flex items-center gap-1.5">
+              <i data-lucide="arrow-down-left" class="w-4 h-4"></i> Ingresaron (Nuevos)
+            </span>
+            <span id="diffInCount" class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300">0</span>
+          </div>
+          <div id="diffInList" class="space-y-2 max-h-48 overflow-y-auto pr-1 text-xs"></div>
+        </div>
+
+        <!-- Salieron -->
+        <div class="bg-slate-900 border border-rose-500/25 rounded-2xl p-4">
+          <div class="flex items-center justify-between mb-3">
+            <span class="text-xs font-bold uppercase tracking-wider text-rose-400 flex items-center gap-1.5">
+              <i data-lucide="arrow-up-right" class="w-4 h-4"></i> Salieron (Despachados)
+            </span>
+            <span id="diffOutCount" class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-rose-500/15 text-rose-300">0</span>
+          </div>
+          <div id="diffOutList" class="space-y-2 max-h-48 overflow-y-auto pr-1 text-xs"></div>
+        </div>
+
+        <!-- Permanecen -->
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+          <div class="flex items-center justify-between mb-3">
+            <span class="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
+              <i data-lucide="check-circle-2" class="w-4 h-4 text-cyan-400"></i> Permanecen en Cámara
+            </span>
+            <span id="diffStayCount" class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-300">0</span>
+          </div>
+          <div id="diffStayList" class="space-y-2 max-h-48 overflow-y-auto pr-1 text-xs"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. PESTAÑAS INFERIORES: HISTORIAL, DETALLE DE PALLETS & REPORTE PDF -->
+    <section id="bottomTabsSection" class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden scroll-mt-24">
+      <!-- Barra de pestañas -->
+      <div class="flex flex-wrap border-b border-slate-800 bg-slate-900/80 px-4 pt-3 gap-2">
+        <button id="tabBtnHistory" type="button" class="tab-btn px-4 py-2.5 text-sm font-semibold rounded-t-xl border-b-2 border-cyan-400 text-cyan-400 transition whitespace-nowrap cursor-pointer inline-flex items-center gap-1.5">
+          Historial de Cargas
+        </button>
+        <button id="tabBtnPallets" type="button" class="tab-btn px-4 py-2.5 text-sm font-semibold rounded-t-xl border-b-2 border-transparent text-slate-400 hover:text-slate-200 transition whitespace-nowrap cursor-pointer inline-flex items-center gap-1.5">
+          Detalle de Pallets (Corte Seleccionado)
+        </button>
+        <button id="tabBtnReport" type="button" class="tab-btn px-4 py-2.5 text-sm font-semibold rounded-t-xl border-b-2 border-transparent text-emerald-300 hover:text-emerald-200 transition whitespace-nowrap cursor-pointer inline-flex items-center gap-1.5">
+          <i data-lucide="file-text" class="w-4 h-4 text-emerald-400"></i>
+          <span>Reporte PDF (Correo)</span>
+          <span class="px-1.5 py-0.5 text-[10px] font-bold uppercase rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">PDF</span>
+        </button>
+      </div>
+
+      <!-- Pestaña 1: Historial de Cargas -->
+      <div id="tabPanelHistory" class="p-4 sm:p-5">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="border-b border-slate-800 text-[11px] uppercase tracking-wider text-slate-400">
+                <th class="py-3 px-3">Fecha y Hora</th>
+                <th class="py-3 px-3">Archivo / Hoja / Nota</th>
+                <th class="py-3 px-3 text-right">Pallets</th>
+                <th class="py-3 px-3 text-right">Cajas</th>
+                <th class="py-3 px-3">Desglose por Cámara</th>
+                <th class="py-3 px-3 text-right">Variación</th>
+                <th class="py-3 px-3 text-right">Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="historyTableBody" class="divide-y divide-slate-800/70 text-sm">
+              <!-- Dinámico -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Pestaña 2: Detalle de Pallets -->
+      <div id="tabPanelPallets" class="hidden p-4 sm:p-5 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="relative flex-1 max-w-md">
+            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+            <input id="palletSearchInput" type="text" placeholder="Buscar por Pallet, Especie o Destinatario..." class="w-full bg-slate-950 border border-slate-700 rounded-xl pl-9 pr-3 py-2 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-cyan-500" />
+          </div>
+          <div class="flex items-center gap-2">
+            <select id="palletBodegaFilter" class="bg-slate-950 border border-slate-700 text-slate-200 text-sm rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-cyan-500">
+              <option value="ALL">Todas las cámaras</option>
+            </select>
+            <span id="palletCountBadge" class="text-xs font-semibold px-2.5 py-1.5 rounded-xl bg-slate-800 text-slate-300">0 pallets</span>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="border-b border-slate-800 text-[11px] uppercase tracking-wider text-slate-400">
+                <th class="py-3 px-3">Pallet</th>
+                <th class="py-3 px-3">Bodega / Cámara</th>
+                <th class="py-3 px-3 text-right">Cajas</th>
+                <th class="py-3 px-3 text-right">Kilos</th>
+                <th class="py-3 px-3">Especie</th>
+                <th class="py-3 px-3">Destinatario</th>
+              </tr>
+            </thead>
+            <tbody id="palletsTableBody" class="divide-y divide-slate-800/70 text-sm">
+              <!-- Dinámico -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Pestaña 3: Reporte PDF para Correo -->
+      <div id="tabPanelReport" class="hidden p-4 sm:p-6 space-y-5">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-slate-800">
+          <div>
+            <h3 class="text-base font-bold text-white flex items-center gap-2">
+              <i data-lucide="mail" class="w-5 h-5 text-cyan-400"></i>
+              Generador de Reporte Ejecutivo en PDF
+            </h3>
+            <p class="text-xs text-slate-400 mt-0.5">
+              Personaliza el resumen del corte seleccionado, descárgalo en PDF listo para adjuntar o copia el resumen para el cuerpo del correo.
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2.5">
+            <button id="btnCopyEmailSummary" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition cursor-pointer">
+              <i data-lucide="copy" class="w-4 h-4 text-cyan-400"></i>
+              <span>Copiar Texto para Correo</span>
+            </button>
+            <button id="btnDownloadPdf" type="button" class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white shadow-lg shadow-cyan-500/20 transition cursor-pointer">
+              <i data-lucide="file-down" class="w-4 h-4"></i>
+              <span>Descargar PDF Resumen</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Configuración del Reporte -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          <div class="lg:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-950/70 border border-slate-800 rounded-2xl p-4">
+            <div>
+              <label for="reportTitleInput" class="block text-xs font-semibold text-slate-300 mb-1">Título del Reporte</label>
+              <input id="reportTitleInput" type="text" value="Resumen de Stock Online — Cámaras y Pasillos" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-cyan-500" />
+            </div>
+            <div>
+              <label for="reportPreparedByInput" class="block text-xs font-semibold text-slate-300 mb-1">Responsable / Área (opcional)</label>
+              <input id="reportPreparedByInput" type="text" placeholder="Ej: Control de Existencias / Frigorífico" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-cyan-500" />
+            </div>
+            <div class="sm:col-span-2">
+              <label for="reportCommentInput" class="block text-xs font-semibold text-slate-300 mb-1">Observaciones Ejecutivas (se incluirán en el PDF y correo)</label>
+              <textarea id="reportCommentInput" rows="2" placeholder="Ej: Cierre de turno sin novedades. Se despacharon pallets pendientes en C4P..." class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-cyan-500 resize-none"></textarea>
+            </div>
+          </div>
+
+          <!-- Secciones a incluir -->
+          <div class="bg-slate-950/70 border border-slate-800 rounded-2xl p-4 flex flex-col justify-between space-y-2.5">
+            <div class="text-xs font-bold uppercase tracking-wider text-slate-400">Contenido del PDF</div>
+            <label class="flex items-center gap-2.5 text-xs text-slate-200 cursor-pointer select-none">
+              <input id="pdfIncludeCharts" type="checkbox" checked class="rounded border-slate-600 bg-slate-800 text-cyan-500 focus:ring-cyan-500" />
+              <span>Gráficos de evolución histórica</span>
+            </label>
+            <label class="flex items-center gap-2.5 text-xs text-slate-200 cursor-pointer select-none">
+              <input id="pdfIncludeMovements" type="checkbox" checked class="rounded border-slate-600 bg-slate-800 text-cyan-500 focus:ring-cyan-500" />
+              <span>Movimientos de pallets (Ingresos/Salidas)</span>
+            </label>
+            <label class="flex items-center gap-2.5 text-xs text-slate-200 cursor-pointer select-none">
+              <input id="pdfIncludeHistory" type="checkbox" checked class="rounded border-slate-600 bg-slate-800 text-cyan-500 focus:ring-cyan-500" />
+              <span>Tabla de historial reciente de cargas</span>
+            </label>
+            <label class="flex items-center gap-2.5 text-xs text-slate-200 cursor-pointer select-none">
+              <input id="pdfIncludePallets" type="checkbox" class="rounded border-slate-600 bg-slate-800 text-cyan-500 focus:ring-cyan-500" />
+              <span>Detalle completo de pallets del corte</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Vista Previa Ejecutiva en Vivo -->
+        <div class="bg-slate-950 border border-slate-800 rounded-2xl p-5 space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-800 pb-3">
+            <div>
+              <span class="text-[11px] font-bold uppercase tracking-wider text-cyan-400">Vista Previa del Resumen</span>
+              <h4 id="reportPreviewTitle" class="text-base font-bold text-white mt-0.5">Resumen de Stock Online — Cámaras y Pasillos</h4>
+            </div>
+            <div class="text-left sm:text-right text-xs text-slate-400">
+              <div>Corte: <strong id="reportPreviewDate" class="text-emerald-300">—</strong></div>
+              <div id="reportPreviewFile" class="truncate max-w-[280px]">—</div>
+            </div>
+          </div>
+
+          <div id="reportPreviewCommentBox" class="hidden bg-slate-900/90 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-slate-300">
+            <span class="font-semibold text-cyan-400">Observación: </span>
+            <span id="reportPreviewCommentText"></span>
+          </div>
+
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div class="bg-slate-900 border border-slate-800 rounded-xl p-3">
+              <div class="text-[11px] text-slate-400">Total Pallets</div>
+              <div id="repKpiPallets" class="text-xl font-bold text-cyan-400 mt-0.5">—</div>
+            </div>
+            <div class="bg-slate-900 border border-slate-800 rounded-xl p-3">
+              <div class="text-[11px] text-slate-400">Total Cajas</div>
+              <div id="repKpiCajas" class="text-xl font-bold text-blue-400 mt-0.5">—</div>
+            </div>
+            <div class="bg-slate-900 border border-slate-800 rounded-xl p-3">
+              <div class="text-[11px] text-slate-400">Total Kilos</div>
+              <div id="repKpiKilos" class="text-xl font-bold text-emerald-400 mt-0.5">—</div>
+            </div>
+            <div class="bg-slate-900 border border-slate-800 rounded-xl p-3">
+              <div class="text-[11px] text-slate-400">Cámaras Activas</div>
+              <div id="repKpiCamaras" class="text-xl font-bold text-amber-400 mt-0.5">—</div>
+            </div>
+          </div>
+
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-xs sm:text-sm">
+              <thead>
+                <tr class="border-b border-slate-800 text-[11px] uppercase tracking-wider text-slate-400">
+                  <th class="py-2 px-3">Código</th>
+                  <th class="py-2 px-3">Cámara / Bodega</th>
+                  <th class="py-2 px-3 text-right">Pallets</th>
+                  <th class="py-2 px-3 text-right">Cajas</th>
+                  <th class="py-2 px-3 text-right">Kilos</th>
+                  <th class="py-2 px-3 text-right">% Cajas</th>
+                </tr>
+              </thead>
+              <tbody id="reportPreviewBodegasBody" class="divide-y divide-slate-800/70">
+                <!-- Dinámico -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ==================== MODAL: SUBIR NUEVO ARCHIVO ==================== -->
+  <div id="uploadModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-2xl w-full shadow-2xl overflow-hidden my-auto">
+      <!-- Header Modal -->
+      <div class="flex items-center justify-between px-5 py-4 border-b border-slate-800">
+        <div class="flex items-center gap-2.5">
+          <div class="w-8 h-8 rounded-lg bg-cyan-500/15 border border-cyan-500/30 flex items-center justify-center">
+            <i data-lucide="file-spreadsheet" class="w-4 h-4 text-cyan-400"></i>
+          </div>
+          <div>
+            <h3 class="text-base font-bold text-white">Cargar Nuevo Corte de Stock</h3>
+            <p class="text-xs text-slate-400">Sube archivos .xlsx, .xls o .csv las veces que necesites</p>
+          </div>
+        </div>
+        <button id="btnCloseUploadModal" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <!-- Cuerpo Modal -->
+      <div class="p-5 space-y-4">
+        <!-- Zona Drag & Drop -->
+        <div id="dropZone" class="border-2 border-dashed border-slate-700 hover:border-cyan-500/70 bg-slate-950/60 rounded-2xl p-6 text-center transition cursor-pointer">
+          <input id="fileInput" type="file" accept=".xlsx,.xls,.csv" class="hidden" />
+          <div class="w-12 h-12 rounded-2xl bg-slate-900 border border-slate-800 flex items-center justify-center mx-auto mb-3">
+            <i data-lucide="upload-cloud" class="w-6 h-6 text-cyan-400"></i>
+          </div>
+          <p class="text-sm font-semibold text-slate-200">Arrastra y suelta tu archivo Excel o CSV aquí</p>
+          <p class="text-xs text-slate-400 mt-1">o haz clic para seleccionar desde tu equipo (.xlsx, .xls, .csv)</p>
+          <div id="selectedFileNameBadge" class="hidden mt-3 inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-500/15 border border-cyan-500/30 text-xs font-semibold text-cyan-300"></div>
+        </div>
+
+        <!-- Opciones del corte -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label for="uploadNoteInput" class="block text-xs font-semibold text-slate-300 mb-1">Nota o Etiqueta del Corte (opcional)</label>
+            <input id="uploadNoteInput" type="text" placeholder="Ej: Turno A - Cierre, Corte 18:00..." class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-cyan-500" />
+          </div>
+          <div>
+            <label for="uploadDateTimeInput" class="block text-xs font-semibold text-slate-300 mb-1">Fecha y Hora del Corte (editable)</label>
+            <input id="uploadDateTimeInput" type="datetime-local" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-cyan-500" />
+          </div>
+        </div>
+
+        <!-- Selector interactivo de hojas (aparece al cargar Excel/CSV) -->
+        <div id="sheetSelectorContainer" class="hidden space-y-2">
+          <label for="sheetSelector" class="block text-xs font-semibold text-slate-300">Hoja del Libro a Procesar</label>
+          <select id="sheetSelector" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-cyan-500"></select>
+          <div id="sheetAlertBanner" class="hidden rounded-xl p-3 text-xs flex items-start gap-2">
+            <i data-lucide="info" class="w-4 h-4 shrink-0 mt-0.5"></i>
+            <span id="sheetAlertText"></span>
+          </div>
+        </div>
+
+        <!-- Mensaje de error de validación -->
+        <div id="uploadErrorBox" class="hidden bg-rose-950/50 border border-rose-500/40 rounded-xl p-3 text-xs text-rose-200 flex items-start gap-2">
+          <i data-lucide="alert-triangle" class="w-4 h-4 text-rose-400 shrink-0 mt-0.5"></i>
+          <span id="uploadErrorText"></span>
+        </div>
+
+        <!-- Vista previa inmediata del archivo parseado -->
+        <div id="uploadPreviewBox" class="hidden bg-slate-950 border border-slate-800 rounded-xl p-4 space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold uppercase tracking-wider text-emerald-400 flex items-center gap-1.5">
+              <i data-lucide="check-circle" class="w-4 h-4"></i> Vista Previa Lista para Guardar
+            </span>
+            <span id="previewTimestamp" class="text-xs text-slate-400"></span>
+          </div>
+          <div class="grid grid-cols-3 gap-2 text-center">
+            <div class="bg-slate-900 rounded-xl p-2.5 border border-slate-800">
+              <div class="text-[11px] text-slate-400">Pallets Únicos</div>
+              <div id="previewPallets" class="text-lg font-bold text-cyan-400">0</div>
+            </div>
+            <div class="bg-slate-900 rounded-xl p-2.5 border border-slate-800">
+              <div class="text-[11px] text-slate-400">Total Cajas</div>
+              <div id="previewCajas" class="text-lg font-bold text-blue-400">0</div>
+            </div>
+            <div class="bg-slate-900 rounded-xl p-2.5 border border-slate-800">
+              <div class="text-[11px] text-slate-400">Total Kilos</div>
+              <div id="previewKilos" class="text-lg font-bold text-emerald-400">0 kg</div>
+            </div>
+          </div>
+          <div id="previewBodegasList" class="flex flex-wrap gap-2 text-xs"></div>
+
+          <!-- Mini resumen de auditoría de lectura -->
+          <div id="uploadAuditBox" class="bg-slate-900/90 border border-slate-800 rounded-xl p-3 text-[11px] text-slate-300 space-y-1.5">
+            <div class="font-semibold text-slate-200 flex items-center justify-between">
+              <span>Auditoría de Lectura</span>
+              <span id="auditSheetName" class="text-cyan-400 font-mono"></span>
+            </div>
+            <div id="auditColumns" class="text-slate-400"></div>
+            <div id="auditStats" class="flex flex-wrap gap-3 text-slate-300 pt-0.5"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Footer Modal -->
+      <div class="px-5 py-4 border-t border-slate-800 bg-slate-950/50 flex items-center justify-end gap-2">
+        <button id="btnCancelUpload" type="button" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-300 hover:bg-slate-800 transition cursor-pointer">
+          Cancelar
+        </button>
+        <button id="btnConfirmUpload" type="button" disabled class="px-4 py-2 rounded-xl text-sm font-semibold bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 disabled:opacity-40 disabled:cursor-not-allowed text-white shadow-lg shadow-cyan-500/20 transition cursor-pointer">
+          Confirmar y Guardar Corte
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: CONFIRMAR ELIMINACIÓN ==================== -->
+  <div id="deleteModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-5 space-y-4 shadow-2xl">
+      <div class="flex items-start gap-3">
+        <div class="w-10 h-10 rounded-xl bg-rose-500/15 border border-rose-500/30 flex items-center justify-center shrink-0">
+          <i data-lucide="trash-2" class="w-5 h-5 text-rose-400"></i>
+        </div>
+        <div>
+          <h3 class="text-base font-bold text-white">Eliminar registro histórico</h3>
+          <p id="deleteModalMessage" class="text-xs text-slate-400 mt-1">¿Seguro que deseas eliminar este corte del historial? Esta acción no se puede deshacer.</p>
+        </div>
+      </div>
+      <div class="flex items-center justify-end gap-2 pt-2">
+        <button id="btnCancelDelete" type="button" class="px-3.5 py-2 rounded-xl text-xs font-medium text-slate-300 hover:bg-slate-800 transition cursor-pointer">Cancelar</button>
+        <button id="btnConfirmDelete" type="button" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-rose-600 hover:bg-rose-500 text-white transition cursor-pointer">Sí, eliminar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== TOAST DE NOTIFICACIONES ==================== -->
+  <div id="toastContainer" class="fixed bottom-4 right-4 z-50 space-y-2 max-w-sm w-full pointer-events-none"></div>
+
+  <!-- ==================== LÓGICA DE APLICACIÓN + FIREBASE ==================== -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, collection, addDoc, deleteDoc, doc, onSnapshot, getDocs } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // =========================================================================
+    // 1. CONFIGURACIÓN DE FIREBASE Y VARIABLES GLOBALES
+    // =========================================================================
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'stocktrack-frigorifico-default';
+    const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
+    const LOCAL_STORAGE_KEY = `stocktrack_snapshots_${appId}`;
+
+    let db = null;
+    let auth = null;
+    let useLocalFallback = false;
+    let snapshots = [];
+    let selectedSnapshotId = null;
+    let pendingParsedSnapshot = null;
+    let pendingDeleteId = null;
+
+    // Estado temporal del modal de carga
+    let currentUploadFileName = '';
+    let currentSheetAnalyses = [];
+    let currentRecommendedSheet = null;
+
+    let chartCajasInstance = null;
+    let chartPalletsInstance = null;
+
+    const CAMERA_COLORS = [
+      '#06b6d4', // cyan-500
+      '#3b82f6', // blue-500
+      '#10b981', // emerald-500
+      '#f59e0b', // amber-500
+      '#a855f7', // purple-500
+      '#ec4899', // pink-500
+      '#14b8a6', // teal-500
+      '#f97316', // orange-500
+    ];
+
+    // =========================================================================
+    // 2. SNAPSHOT INICIAL PRECARGADO (SI EL HISTORIAL ESTÁ VACÍO)
+    // =========================================================================
+    const INITIAL_SEED_SNAPSHOT = {
+      uploadedAt: "2026-12-02T15:25:00",
+      fileName: "Stock Online PASILLOS 02-12-2026 1525.xlsx",
+      sheetName: "stock-online",
+      note: "Carga inicial (Stock Online Pasillos)",
+      totalPallets: 18,
+      totalCajas: 520,
+      totalKilos: 1365.16,
+      bodegas: [
+        { codigo: "C2P", descripcion: "CAMARA 2 (PASILLO)", pallets: 4, cajas: 394, kilos: 869.51 },
+        { codigo: "C4P", descripcion: "CAMARA 4 (PASILLO)", pallets: 14, cajas: 126, kilos: 495.65 }
+      ],
+      pallets: [
+        { bodega: "C2P", dscBodega: "CAMARA 2 (PASILLO)", pallet: "629868", cajas: 1, kilos: 2.93, especie: "ATLANTICO", destinatario: "A.- PORCION GENERICA" },
+        { bodega: "C2P", dscBodega: "CAMARA 2 (PASILLO)", pallet: "691400", cajas: 109, kilos: 222.49, especie: "ATLANTICO", destinatario: "USA - WALMART AHUMADOS" },
+        { bodega: "C2P", dscBodega: "CAMARA 2 (PASILLO)", pallet: "693243", cajas: 142, kilos: 386.46, especie: "ATLANTICO", destinatario: "USA - WALMART AH. NUEVOS FORMATOS" },
+        { bodega: "C2P", dscBodega: "CAMARA 2 (PASILLO)", pallet: "693269", cajas: 142, kilos: 257.64, especie: "ATLANTICO", destinatario: "USA - WALMART AH. NUEVOS FORMATOS" },
+        { bodega: "C4P", dscBodega: "CAMARA 4 (PASILLO)", pallet: "486294", cajas: 1, kilos: 10.00, especie: "ATLANTICO", destinatario: "ZENCHO TRADING CO" },
+        { bodega: "C4P", dscBodega: "CAMARA 4 (PASILLO)", pallet: "596477", cajas: 4, kilos: 15.44, especie: "ATLANTICO", destinatario: "A.- PORCION GENERICA, A.-CAPICO" },
+        { bodega: "C4P", dscBodega: "CAMARA 4 (PASILLO)", pallet: "679643", cajas: 74, kilos: 99.69, especie: "ATLANTICO", destinatario: "USA- AHOLD" },
+        { bodega: "C4P", dscBodega: "CAMARA 4 (PASILLO)", pallet: "689986", cajas: 1, kilos: 3.26, especie: "TRUCHA", destinatario: "A.- CM JAPON (AHUMADO)" },
+        { bodega: "C4P", dscBodega: "CAMARA 4 (PASILLO)", pallet: "690844", cajas: 1, kilos: 10.00, especie: "ATLANTICO", destinatario: "A.-VASCO & COMPANY" },
+        { bodega: "C4P", dscBodega: "CAMARA 4 (PASILLO)", pallet: "692810", cajas: 2, kilos: 4.54, especie: "ATLANTICO", destinatario: "USA - AHUMADO" },
+        { bodega: "C4P", dscBodega: "CAMARA 4 (PASILLO)", pallet: "692875", cajas: 7, kilos: 151.38, especie: "ATLANTICO", destinatario: "A.- HON CONGELADO RUSIA" },
+        { bodega: "C4P", dscBodega: "CAMARA 4 (PASILLO)", pallet: "692929", cajas: 14, kilos: 28.58, especie: "ATLANTICO", destinatario: "USA - WALMART AHUMADOS" },
+        { bodega: "C4P", dscBodega: "CAMARA 4 (PASILLO)", pallet: "692948", cajas: 1, kilos: 6.80, especie: "ATLANTICO", destinatario: "USA - BJ'S (AHUMADO)" },
+        { bodega: "C4P", dscBodega: "CAMARA 4 (PASILLO)", pallet: "692956", cajas: 9, kilos: 36.00, especie: "ATLANTICO", destinatario: "A.-CAPICO" },
+        { bodega: "C4P", dscBodega: "CAMARA 4 (PASILLO)", pallet: "692957", cajas: 8, kilos: 80.00, especie: "ATLANTICO", destinatario: "A.-KRTM" },
+        { bodega: "C4P", dscBodega: "CAMARA 4 (PASILLO)", pallet: "692958", cajas: 2, kilos: 13.61, especie: "ATLANTICO", destinatario: "USA - BJ'S (AHUMADO)" },
+        { bodega: "C4P", dscBodega: "CAMARA 4 (PASILLO)", pallet: "692986", cajas: 1, kilos: 21.36, especie: "ATLANTICO", destinatario: "A.- HON CONGELADO RUSIA" },
+        { bodega: "C4P", dscBodega: "CAMARA 4 (PASILLO)", pallet: "693250", cajas: 1, kilos: 15.00, especie: "ATLANTICO", destinatario: "A. PATAGON SELECT" }
+      ]
+    };
+
+    // =========================================================================
+    // 3. UTILIDADES DE FORMATO, FECHA Y NOTIFICACIONES
+    // =========================================================================
+    function formatNumber(num, decimals = 0) {
+      if (num === null || num === undefined || isNaN(num)) return '0';
+      return Number(num).toLocaleString('es-CL', {
+        minimumFractionDigits: decimals,
+        maximumFractionDigits: decimals,
+      });
+    }
+
+    function formatDateTimeFull(isoStr) {
+      if (!isoStr) return '—';
+      const d = new Date(isoStr);
+      if (isNaN(d.getTime())) return isoStr;
+      const pad = (n) => String(n).padStart(2, '0');
+      return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    }
+
+    function formatDateTimeShort(isoStr) {
+      if (!isoStr) return '—';
+      const d = new Date(isoStr);
+      if (isNaN(d.getTime())) return isoStr;
+      const pad = (n) => String(n).padStart(2, '0');
+      return `${pad(d.getDate())}/${pad(d.getMonth() + 1)} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    }
+
+    function normalizeHeader(str) {
+      return String(str ?? '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, ' ')
+        .trim();
+    }
+
+    function extractTimestampFromFilename(fileName) {
+      const dmyMatch = fileName.match(/(\d{2})[-_./](\d{2})[-_./](\d{4})(?:[\s_-]+(\d{2})[:]?(\d{2}))?/);
+      if (dmyMatch) {
+        const [, dd, mm, yyyy, hh = '00', min = '00'] = dmyMatch;
+        return `${yyyy}-${mm}-${dd}T${hh}:${min}:00`;
+      }
+      const ymdMatch = fileName.match(/(\d{4})[-_./](\d{2})[-_./](\d{2})(?:[\s_-]+(\d{2})[:]?(\d{2}))?/);
+      if (ymdMatch) {
+        const [, yyyy, mm, dd, hh = '00', min = '00'] = ymdMatch;
+        return `${yyyy}-${mm}-${dd}T${hh}:${min}:00`;
+      }
+      return null;
+    }
+
+    function getLocalNowIso() {
+      const d = new Date();
+      const pad = (n) => String(n).padStart(2, '0');
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:00`;
+    }
+
+    function toDateTimeLocalValue(isoStr) {
+      if (!isoStr) return getLocalNowIso().slice(0, 16);
+      return isoStr.slice(0, 16);
+    }
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      const colors = {
+        success: 'bg-emerald-950/95 border-emerald-500/40 text-emerald-200',
+        error: 'bg-rose-950/95 border-rose-500/40 text-rose-200',
+        info: 'bg-slate-900/95 border-cyan-500/40 text-cyan-200',
+      };
+      const toast = document.createElement('div');
+      toast.className = `pointer-events-auto border rounded-xl px-4 py-3 text-xs font-medium shadow-xl backdrop-blur-md transition-all duration-300 ${colors[type] || colors.info}`;
+      toast.textContent = message;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateY(8px)';
+        setTimeout(() => toast.remove(), 300);
+      }, 3800);
+    }
+
+    function renderDeltaBadge(el, delta, unit = '') {
+      if (delta === null || delta === undefined) {
+        el.textContent = 'Sin previo';
+        el.className = 'text-xs font-semibold px-2 py-0.5 rounded-full bg-slate-800 text-slate-400';
+        return;
+      }
+      const rounded = Math.round(delta * 10) / 10;
+      if (rounded > 0) {
+        el.textContent = `+${formatNumber(rounded, unit === 'kg' ? 1 : 0)}${unit ? ' ' + unit : ''}`;
+        el.className = 'text-xs font-semibold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/25';
+      } else if (rounded < 0) {
+        el.textContent = `${formatNumber(rounded, unit === 'kg' ? 1 : 0)}${unit ? ' ' + unit : ''}`;
+        el.className = 'text-xs font-semibold px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-400 border border-rose-500/25';
+      } else {
+        el.textContent = 'Sin cambios';
+        el.className = 'text-xs font-semibold px-2 py-0.5 rounded-full bg-slate-800 text-slate-400';
+      }
+    }
+
+    // =========================================================================
+    // 4. ESCÁNER INTELIGENTE DE HOJAS Y PARSING BLINDADO (SHEETJS)
+    // =========================================================================
+    const PIVOT_KEYWORDS = [
+      'etiquetas de fila', 'cuenta de', 'suma de', 'total general',
+      'row labels', 'count of', 'sum of', 'grand total'
+    ];
+    const BASE_SHEET_NAMES = ['stock-online', 'stock online', 'base', 'datos', 'data', 'stock'];
+    const EXCLUDE_VALUE_KEYWORDS = ['total', 'subtotal', 'general', 'suma de', 'cuenta de', 'etiquetas de fila'];
+
+    function isExcludedTotalRow(val) {
+      const norm = normalizeHeader(val);
+      if (!norm) return true;
+      return EXCLUDE_VALUE_KEYWORDS.some((kw) => norm === kw || norm.includes(kw));
+    }
+
+    function detectColumnsFromHeaderRow(headerRow) {
+      const normMap = {};
+      headerRow.forEach((cell, idx) => {
+        const norm = normalizeHeader(cell);
+        if (norm && normMap[norm] === undefined) {
+          normMap[norm] = { idx, raw: String(cell).trim() };
+        }
+      });
+
+      const findCol = (candidates) => {
+        for (const c of candidates) {
+          if (normMap[c]) return normMap[c];
+        }
+        for (const normKey of Object.keys(normMap)) {
+          if (candidates.some((c) => normKey.includes(c))) {
+            return normMap[normKey];
+          }
+        }
+        return null;
+      };
+
+      return {
+        bodega: findCol(['bodega', 'camara', 'ubicacion', 'cod bodega']),
+        dscBodega: findCol(['dsc bodega', 'descripcion bodega', 'desc bodega', 'nombre camara', 'nombre bodega']),
+        pallet: findCol(['pallet', 'nro pallet', 'id pallet', 'tarja', 'num pallet']),
+        numCaja: findCol(['num caja', 'nro caja', 'numero caja', 'id caja', 'cod caja']),
+        qtyCajas: findCol(['cantidad de cajas', 'cant cajas', 'cajas', 'qty', 'cantidad']),
+        kilos: findCol(['kilos', 'peso neto', 'peso', 'kg']),
+        especie: findCol(['especie', 'producto', 'variedad']),
+        destinatario: findCol(['destinatario', 'cliente', 'destino']),
+      };
+    }
+
+    function analyzeWorkbookSheets(workbook) {
+      const analyses = workbook.SheetNames.map((name) => {
+        const sheet = workbook.Sheets[name];
+        const matrix = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
+        const totalRows = matrix.length;
+
+        let bestHeaderIdx = 0;
+        let bestHeaderScore = -1;
+        let bestCols = null;
+        let pivotHits = 0;
+
+        const scanLimit = Math.min(totalRows, 15);
+        for (let r = 0; r < scanLimit; r++) {
+          const row = matrix[r] || [];
+          const rowText = row.map((c) => normalizeHeader(c)).join(' | ');
+          if (PIVOT_KEYWORDS.some((kw) => rowText.includes(kw))) {
+            pivotHits++;
+          }
+
+          const cols = detectColumnsFromHeaderRow(row);
+          let hScore = 0;
+          if (cols.bodega) hScore += 3;
+          if (cols.pallet) hScore += 3;
+          if (cols.numCaja) hScore += 3;
+          if (cols.dscBodega) hScore += 1;
+          if (cols.kilos) hScore += 1;
+          if (cols.especie) hScore += 1;
+          if (cols.destinatario) hScore += 1;
+
+          if (hScore > bestHeaderScore) {
+            bestHeaderScore = hScore;
+            bestHeaderIdx = r;
+            bestCols = cols;
+          }
+        }
+
+        const tailStart = Math.max(0, totalRows - 5);
+        for (let r = tailStart; r < totalRows; r++) {
+          const rowText = (matrix[r] || []).map((c) => normalizeHeader(c)).join(' | ');
+          if (rowText.includes('total general') || rowText.includes('grand total')) {
+            pivotHits++;
+          }
+        }
+
+        const normName = normalizeHeader(name);
+        let score = bestHeaderScore * 10;
+        if (BASE_SHEET_NAMES.some((bn) => normName.includes(bn))) score += 40;
+        if (bestCols && bestCols.numCaja) score += 35;
+        if (bestCols && bestCols.bodega && bestCols.pallet) score += 25;
+        score += Math.min(totalRows, 500) * 0.05;
+
+        const isPivot =
+          pivotHits > 0 ||
+          normName.includes('dinamica') ||
+          normName.includes('resumen') ||
+          normName.includes('pivot') ||
+          (bestCols && !bestCols.numCaja && bestHeaderScore < 5);
+
+        if (isPivot) score -= 60;
+
+        return {
+          name,
+          totalRows,
+          headerRowIndex: bestHeaderIdx,
+          cols: bestCols,
+          score,
+          isPivot,
+          matrix,
+        };
+      });
+
+      const sorted = [...analyses].sort((a, b) => b.score - a.score);
+      const recommendedName = sorted.length > 0 ? sorted[0].name : null;
+
+      return { analyses, recommendedName };
+    }
+
+    function parseSheetToSnapshot(sheetAnalysis, fileName, note, customDateTime) {
+      const { name: sheetName, matrix, headerRowIndex, cols } = sheetAnalysis;
+
+      if (!matrix || matrix.length <= headerRowIndex + 1) {
+        throw new Error(`La hoja "${sheetName}" está vacía o no contiene filas de datos.`);
+      }
+
+      if (!cols || !cols.bodega || !cols.pallet) {
+        throw new Error(
+          `En la hoja "${sheetName}" no se detectaron las columnas obligatorias de Bodega/Cámara y Pallet. Prueba seleccionando otra pestaña del libro.`
+        );
+      }
+
+      const palletMap = new Map();
+      const bodegaMap = new Map();
+      let totalCajas = 0;
+      let totalKilos = 0;
+      let validRows = 0;
+      let ignoredRows = 0;
+
+      const useRowAsSingleBox = Boolean(cols.numCaja) || !cols.qtyCajas;
+      const calcMode = cols.numCaja
+        ? 'Base cruda (1 fila = 1 caja por Num Caja)'
+        : cols.qtyCajas
+          ? `Resumen agrupado (usando columna "${cols.qtyCajas.raw}")`
+          : 'Conteo por fila (1 fila = 1 caja)';
+
+      const dataRows = matrix.slice(headerRowIndex + 1);
+      for (const row of dataRows) {
+        if (!row || row.length === 0) {
+          ignoredRows++;
+          continue;
+        }
+
+        const rawBodega = String(row[cols.bodega.idx] ?? '').trim();
+        const rawPallet = String(row[cols.pallet.idx] ?? '').trim();
+
+        if (isExcludedTotalRow(rawBodega) || isExcludedTotalRow(rawPallet)) {
+          ignoredRows++;
+          continue;
+        }
+
+        const bodegaCode = rawBodega;
+        const dscBodega = cols.dscBodega ? String(row[cols.dscBodega.idx] ?? '').trim() || bodegaCode : bodegaCode;
+        const palletId = rawPallet;
+
+        let rowCajas = 1;
+        if (!useRowAsSingleBox && cols.qtyCajas) {
+          const parsedQty = parseFloat(String(row[cols.qtyCajas.idx]).replace(',', '.'));
+          if (!isNaN(parsedQty) && parsedQty > 0) {
+            rowCajas = parsedQty;
+          }
+        }
+
+        let rowKilos = 0;
+        if (cols.kilos) {
+          const parsedKg = parseFloat(String(row[cols.kilos.idx]).replace(',', '.'));
+          if (!isNaN(parsedKg)) rowKilos = parsedKg;
+        }
+
+        const especie = cols.especie ? String(row[cols.especie.idx] ?? '').trim() : '';
+        const destinatario = cols.destinatario ? String(row[cols.destinatario.idx] ?? '').trim() : '';
+
+        const pKey = `${bodegaCode}::${palletId}`;
+        if (!palletMap.has(pKey)) {
+          palletMap.set(pKey, {
+            bodega: bodegaCode,
+            dscBodega,
+            pallet: palletId,
+            cajas: 0,
+            kilos: 0,
+            especiesSet: new Set(),
+            destSet: new Set(),
+          });
+        }
+        const pEntry = palletMap.get(pKey);
+        pEntry.cajas += rowCajas;
+        pEntry.kilos += rowKilos;
+        if (especie) pEntry.especiesSet.add(especie);
+        if (destinatario) pEntry.destSet.add(destinatario);
+
+        if (!bodegaMap.has(bodegaCode)) {
+          bodegaMap.set(bodegaCode, {
+            codigo: bodegaCode,
+            descripcion: dscBodega,
+            palletsSet: new Set(),
+            cajas: 0,
+            kilos: 0,
+          });
+        }
+        const bEntry = bodegaMap.get(bodegaCode);
+        bEntry.palletsSet.add(palletId);
+        bEntry.cajas += rowCajas;
+        bEntry.kilos += rowKilos;
+
+        totalCajas += rowCajas;
+        totalKilos += rowKilos;
+        validRows++;
+      }
+
+      if (palletMap.size === 0) {
+        throw new Error(`No se encontraron registros válidos en la hoja "${sheetName}" tras limpiar filas vacías y totales.`);
+      }
+
+      const palletsList = Array.from(palletMap.values())
+        .map((p) => ({
+          bodega: p.bodega,
+          dscBodega: p.dscBodega,
+          pallet: p.pallet,
+          cajas: Math.round(p.cajas * 100) / 100,
+          kilos: Math.round(p.kilos * 100) / 100,
+          especie: Array.from(p.especiesSet).join(', ') || '—',
+          destinatario: Array.from(p.destSet).join(', ') || '—',
+        }))
+        .sort((a, b) => a.bodega.localeCompare(b.bodega) || a.pallet.localeCompare(b.pallet));
+
+      const bodegasList = Array.from(bodegaMap.values())
+        .map((b) => ({
+          codigo: b.codigo,
+          descripcion: b.descripcion,
+          pallets: b.palletsSet.size,
+          cajas: Math.round(b.cajas * 100) / 100,
+          kilos: Math.round(b.kilos * 100) / 100,
+        }))
+        .sort((a, b) => a.codigo.localeCompare(b.codigo));
+
+      const uploadedAt = customDateTime ? `${customDateTime}:00` : getLocalNowIso();
+
+      return {
+        snapshot: {
+          uploadedAt,
+          fileName,
+          sheetName,
+          note: note.trim(),
+          totalPallets: palletsList.length,
+          totalCajas: Math.round(totalCajas * 100) / 100,
+          totalKilos: Math.round(totalKilos * 100) / 100,
+          bodegas: bodegasList,
+          pallets: palletsList,
+        },
+        audit: {
+          sheetName,
+          totalRows: dataRows.length,
+          validRows,
+          ignoredRows,
+          calcMode,
+          detectedColumns: [
+            cols.bodega ? `Bodega (${cols.bodega.raw})` : null,
+            cols.dscBodega ? `Desc (${cols.dscBodega.raw})` : null,
+            cols.pallet ? `Pallet (${cols.pallet.raw})` : null,
+            cols.numCaja ? `Caja (${cols.numCaja.raw})` : (cols.qtyCajas ? `Cant. Cajas (${cols.qtyCajas.raw})` : null),
+            cols.kilos ? `Kilos (${cols.kilos.raw})` : null,
+          ].filter(Boolean),
+        },
+      };
+    }
+
+    // =========================================================================
+    // 5. PERSISTENCIA (FIREBASE FIRESTORE + FALLBACK LOCALSTORAGE)
+    // =========================================================================
+    function getSnapshotsCollectionRef() {
+      return collection(db, 'artifacts', appId, 'public', 'data', 'stock_snapshots');
+    }
+
+    function loadLocalSnapshots() {
+      try {
+        const raw = localStorage.getItem(LOCAL_STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        }
+      } catch (e) {
+        console.warn('Error leyendo localStorage:', e);
+      }
+      const seeded = [{ id: 'seed-initial-1', ...INITIAL_SEED_SNAPSHOT }];
+      saveLocalSnapshots(seeded);
+      return seeded;
+    }
+
+    function saveLocalSnapshots(list) {
+      try {
+        localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(list));
+      } catch (e) {
+        console.warn('Error guardando localStorage:', e);
+      }
+    }
+
+    async function saveSnapshotToStore(snapshotObj) {
+      if (useLocalFallback || !db) {
+        const newSnap = { id: `local-${Date.now()}`, ...snapshotObj };
+        const updated = [...snapshots, newSnap].sort((a, b) => new Date(a.uploadedAt) - new Date(b.uploadedAt));
+        snapshots = updated;
+        saveLocalSnapshots(snapshots);
+        selectedSnapshotId = newSnap.id;
+        renderAll();
+        return;
+      }
+      const docRef = await addDoc(getSnapshotsCollectionRef(), snapshotObj);
+      selectedSnapshotId = docRef.id;
+    }
+
+    async function deleteSnapshotFromStore(id) {
+      if (useLocalFallback || !db) {
+        snapshots = snapshots.filter((s) => s.id !== id);
+        saveLocalSnapshots(snapshots);
+        if (selectedSnapshotId === id) {
+          selectedSnapshotId = snapshots.length > 0 ? snapshots[snapshots.length - 1].id : null;
+        }
+        renderAll();
+        return;
+      }
+      await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'stock_snapshots', id));
+      if (selectedSnapshotId === id) {
+        selectedSnapshotId = null;
+      }
+    }
+
+    async function initStorage() {
+      if (!firebaseConfig) {
+        useLocalFallback = true;
+        document.getElementById('syncStatusBadge').innerHTML =
+          '<span class="w-2 h-2 rounded-full bg-cyan-400"></span> Almacenamiento Local';
+        snapshots = loadLocalSnapshots().sort((a, b) => new Date(a.uploadedAt) - new Date(b.uploadedAt));
+        selectedSnapshotId = snapshots[snapshots.length - 1]?.id || null;
+        renderAll();
+        return;
+      }
+
+      try {
+        const app = initializeApp(firebaseConfig);
+        auth = getAuth(app);
+        db = getFirestore(app);
+
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          await signInWithCustomToken(auth, __initial_auth_token);
+        } else {
+          await signInAnonymously(auth);
+        }
+
+        const colRef = getSnapshotsCollectionRef();
+        const existing = await getDocs(colRef);
+        if (existing.empty) {
+          await addDoc(colRef, INITIAL_SEED_SNAPSHOT);
+        }
+
+        onSnapshot(
+          colRef,
+          (querySnap) => {
+            const list = [];
+            querySnap.forEach((docSnap) => {
+              list.push({ id: docSnap.id, ...docSnap.data() });
+            });
+            list.sort((a, b) => new Date(a.uploadedAt) - new Date(b.uploadedAt));
+            snapshots = list;
+            if (!selectedSnapshotId || !snapshots.some((s) => s.id === selectedSnapshotId)) {
+              selectedSnapshotId = snapshots.length > 0 ? snapshots[snapshots.length - 1].id : null;
+            }
+            renderAll();
+          },
+          (err) => {
+            console.error('Error en onSnapshot:', err);
+            useLocalFallback = true;
+            snapshots = loadLocalSnapshots();
+            selectedSnapshotId = snapshots[snapshots.length - 1]?.id || null;
+            renderAll();
+          }
+        );
+      } catch (err) {
+        console.error('Fallo inicializando Firebase, activando modo local:', err);
+        useLocalFallback = true;
+        document.getElementById('syncStatusBadge').innerHTML =
+          '<span class="w-2 h-2 rounded-full bg-cyan-400"></span> Almacenamiento Local';
+        snapshots = loadLocalSnapshots().sort((a, b) => new Date(a.uploadedAt) - new Date(b.uploadedAt));
+        selectedSnapshotId = snapshots[snapshots.length - 1]?.id || null;
+        renderAll();
+      }
+    }
+
+    // =========================================================================
+    // 6. RENDERIZADO DEL DASHBOARD, GRÁFICOS, COMPARADOR Y TABLAS
+    // =========================================================================
+    function getSelectedContext() {
+      if (snapshots.length === 0) return { current: null, previous: null, isLatest: true };
+      let idx = snapshots.findIndex((s) => s.id === selectedSnapshotId);
+      if (idx === -1) idx = snapshots.length - 1;
+      return {
+        current: snapshots[idx],
+        previous: idx > 0 ? snapshots[idx - 1] : null,
+        isLatest: idx === snapshots.length - 1,
+      };
+    }
+
+    function renderAll() {
+      const { current, previous, isLatest } = getSelectedContext();
+      const latest = snapshots.length > 0 ? snapshots[snapshots.length - 1] : null;
+
+      if (latest) {
+        document.getElementById('headerLastUpdate').textContent = formatDateTimeFull(latest.uploadedAt);
+        document.getElementById('headerLastFile').textContent = latest.fileName || '—';
+        document.getElementById('kpiLastUpdateSub').textContent = `Última: ${formatDateTimeFull(latest.uploadedAt)}`;
+      } else {
+        document.getElementById('headerLastUpdate').textContent = 'Sin registros';
+        document.getElementById('headerLastFile').textContent = 'Sube tu primer archivo';
+        document.getElementById('kpiLastUpdateSub').textContent = 'Última: —';
+      }
+
+      const banner = document.getElementById('selectedSnapshotBanner');
+      if (current && !isLatest) {
+        document.getElementById('selectedSnapshotLabel').textContent = `${formatDateTimeFull(current.uploadedAt)} — ${current.fileName}`;
+        banner.classList.remove('hidden');
+      } else {
+        banner.classList.add('hidden');
+      }
+
+      document.getElementById('kpiSnapshots').textContent = formatNumber(snapshots.length);
+      if (current) {
+        document.getElementById('kpiPallets').textContent = formatNumber(current.totalPallets);
+        document.getElementById('kpiCajas').textContent = formatNumber(current.totalCajas);
+        document.getElementById('kpiKilos').textContent = `${formatNumber(current.totalKilos, 1)} kg`;
+
+        renderDeltaBadge(document.getElementById('kpiPalletsDelta'), previous ? current.totalPallets - previous.totalPallets : null);
+        renderDeltaBadge(document.getElementById('kpiCajasDelta'), previous ? current.totalCajas - previous.totalCajas : null);
+        renderDeltaBadge(document.getElementById('kpiKilosDelta'), previous ? current.totalKilos - previous.totalKilos : null, 'kg');
+      } else {
+        document.getElementById('kpiPallets').textContent = '0';
+        document.getElementById('kpiCajas').textContent = '0';
+        document.getElementById('kpiKilos').textContent = '0 kg';
+      }
+
+      renderBodegasCards(current, previous);
+      populateBodegaFilters();
+      renderCharts();
+      renderDiffComparator(current, previous);
+      renderHistoryTable();
+      renderPalletsTable(current);
+      renderReportPreview(current, previous);
+
+      if (typeof lucide !== 'undefined') {
+        lucide.createIcons();
+      }
+    }
+
+    function renderBodegasCards(current, previous) {
+      const grid = document.getElementById('bodegasGrid');
+      if (!current || !current.bodegas || current.bodegas.length === 0) {
+        grid.innerHTML = `<div class="col-span-full bg-slate-900 border border-slate-800 rounded-2xl p-6 text-center text-sm text-slate-400">No hay cámaras registradas en este corte.</div>`;
+        return;
+      }
+
+      const prevMap = new Map();
+      if (previous && previous.bodegas) {
+        previous.bodegas.forEach((b) => prevMap.set(b.codigo, b));
+      }
+
+      grid.innerHTML = current.bodegas
+        .map((b, i) => {
+          const prevB = prevMap.get(b.codigo);
+          const dPallets = prevB ? b.pallets - prevB.pallets : null;
+          const dCajas = prevB ? Math.round((b.cajas - prevB.cajas) * 100) / 100 : null;
+          const pctCajas = current.totalCajas > 0 ? Math.round((b.cajas / current.totalCajas) * 100) : 0;
+          const accent = CAMERA_COLORS[i % CAMERA_COLORS.length];
+
+          const fmtDeltaTag = (val) => {
+            if (val === null) return '';
+            if (val > 0) return `<span class="text-[11px] font-semibold text-emerald-400 ml-1">(+${formatNumber(val)})</span>`;
+            if (val < 0) return `<span class="text-[11px] font-semibold text-rose-400 ml-1">(${formatNumber(val)})</span>`;
+            return `<span class="text-[11px] text-slate-500 ml-1">(=)</span>`;
+          };
+
+          return `
+            <div class="bg-slate-900 border border-slate-800 hover:border-slate-700 rounded-2xl p-5 transition shadow-sm">
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <div class="flex items-center gap-2">
+                    <span class="w-2.5 h-2.5 rounded-full" style="background-color: ${accent}"></span>
+                    <span class="text-sm font-bold text-white">${b.codigo}</span>
+                  </div>
+                  <p class="text-xs text-slate-400 mt-0.5">${b.descripcion || b.codigo}</p>
+                </div>
+                <span class="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-slate-800 text-slate-300">
+                  ${pctCajas}% del stock
+                </span>
+              </div>
+
+              <div class="grid grid-cols-3 gap-2 mt-4">
+                <div class="bg-slate-950/80 border border-slate-800/80 rounded-xl p-2.5">
+                  <div class="text-[10px] uppercase tracking-wider text-slate-400">Pallets</div>
+                  <div class="text-lg font-bold text-cyan-400 mt-0.5">${formatNumber(b.pallets)}${fmtDeltaTag(dPallets)}</div>
+                </div>
+                <div class="bg-slate-950/80 border border-slate-800/80 rounded-xl p-2.5">
+                  <div class="text-[10px] uppercase tracking-wider text-slate-400">Cajas</div>
+                  <div class="text-lg font-bold text-blue-400 mt-0.5">${formatNumber(b.cajas)}${fmtDeltaTag(dCajas)}</div>
+                </div>
+                <div class="bg-slate-950/80 border border-slate-800/80 rounded-xl p-2.5">
+                  <div class="text-[10px] uppercase tracking-wider text-slate-400">Kilos</div>
+                  <div class="text-base font-bold text-emerald-400 mt-1">${formatNumber(b.kilos, 1)}</div>
+                </div>
+              </div>
+
+              <div class="mt-3.5">
+                <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                  <div class="h-full rounded-full transition-all duration-500" style="width: ${pctCajas}%; background-color: ${accent}"></div>
+                </div>
+              </div>
+            </div>
+          `;
+        })
+        .join('');
+    }
+
+    function getAllUniqueBodegas() {
+      const map = new Map();
+      snapshots.forEach((s) => {
+        (s.bodegas || []).forEach((b) => {
+          if (!map.has(b.codigo)) {
+            map.set(b.codigo, b.descripcion || b.codigo);
+          }
+        });
+      });
+      return Array.from(map.entries())
+        .map(([codigo, descripcion]) => ({ codigo, descripcion }))
+        .sort((a, b) => a.codigo.localeCompare(b.codigo));
+    }
+
+    function populateBodegaFilters() {
+      const allBodegas = getAllUniqueBodegas();
+      const chartSel = document.getElementById('chartBodegaFilter');
+      const palletSel = document.getElementById('palletBodegaFilter');
+
+      const prevChartVal = chartSel.value || 'ALL';
+      const prevPalletVal = palletSel.value || 'ALL';
+
+      const optionsHtml =
+        `<option value="ALL">Todas las cámaras</option>` +
+        allBodegas.map((b) => `<option value="${b.codigo}">${b.codigo} — ${b.descripcion}</option>`).join('');
+
+      chartSel.innerHTML = optionsHtml;
+      palletSel.innerHTML = optionsHtml;
+
+      chartSel.value = allBodegas.some((b) => b.codigo === prevChartVal) ? prevChartVal : 'ALL';
+      palletSel.value = allBodegas.some((b) => b.codigo === prevPalletVal) ? prevPalletVal : 'ALL';
+    }
+
+    function renderCharts() {
+      const filterCode = document.getElementById('chartBodegaFilter').value || 'ALL';
+      const showTotal = document.getElementById('toggleTotalLine').checked;
+
+      const labels = snapshots.map((s) => formatDateTimeShort(s.uploadedAt));
+      const allBodegas = getAllUniqueBodegas();
+      const visibleBodegas = filterCode === 'ALL' ? allBodegas : allBodegas.filter((b) => b.codigo === filterCode);
+
+      const buildDatasets = (metricKey) => {
+        const datasets = visibleBodegas.map((b) => {
+          const colorIdx = allBodegas.findIndex((ab) => ab.codigo === b.codigo);
+          const color = CAMERA_COLORS[colorIdx % CAMERA_COLORS.length];
+          return {
+            label: `${b.codigo} (${b.descripcion})`,
+            data: snapshots.map((s) => {
+              const found = (s.bodegas || []).find((x) => x.codigo === b.codigo);
+              return found ? found[metricKey] : 0;
+            }),
+            borderColor: color,
+            backgroundColor: `${color}22`,
+            borderWidth: 2.5,
+            pointRadius: 4,
+            pointHoverRadius: 6,
+            tension: 0.3,
+            fill: false,
+          };
+        });
+
+        if (showTotal && filterCode === 'ALL') {
+          datasets.push({
+            label: metricKey === 'cajas' ? 'TOTAL CAJAS' : 'TOTAL PALLETS',
+            data: snapshots.map((s) => (metricKey === 'cajas' ? s.totalCajas : s.totalPallets)),
+            borderColor: '#f8fafc',
+            backgroundColor: 'rgba(248, 250, 252, 0.08)',
+            borderWidth: 2,
+            borderDash: [5, 5],
+            pointRadius: 3.5,
+            pointHoverRadius: 6,
+            tension: 0.3,
+            fill: false,
+          });
+        }
+        return datasets;
+      };
+
+      const commonOptions = {
+        responsive: true,
+        maintainAspectRatio: false,
+        interaction: { mode: 'index', intersect: false },
+        plugins: {
+          legend: {
+            position: 'bottom',
+            labels: {
+              color: '#cbd5e1',
+              boxWidth: 12,
+              padding: 14,
+              font: { family: 'Inter', size: 11 },
+            },
+          },
+          tooltip: {
+            backgroundColor: '#0f172a',
+            titleColor: '#f8fafc',
+            bodyColor: '#cbd5e1',
+            borderColor: '#334155',
+            borderWidth: 1,
+            padding: 10,
+          },
+        },
+        scales: {
+          x: {
+            ticks: { color: '#94a3b8', font: { size: 11 } },
+            grid: { color: 'rgba(51, 65, 85, 0.3)' },
+          },
+          y: {
+            beginAtZero: true,
+            ticks: { color: '#94a3b8', font: { size: 11 } },
+            grid: { color: 'rgba(51, 65, 85, 0.3)' },
+          },
+        },
+      };
+
+      if (chartCajasInstance) chartCajasInstance.destroy();
+      if (chartPalletsInstance) chartPalletsInstance.destroy();
+
+      chartCajasInstance = new Chart(document.getElementById('chartCajas').getContext('2d'), {
+        type: 'line',
+        data: { labels, datasets: buildDatasets('cajas') },
+        options: commonOptions,
+      });
+
+      chartPalletsInstance = new Chart(document.getElementById('chartPallets').getContext('2d'), {
+        type: 'line',
+        data: { labels, datasets: buildDatasets('pallets') },
+        options: commonOptions,
+      });
+    }
+
+    function renderDiffComparator(current, previous) {
+      const section = document.getElementById('diffSection');
+      if (!current || !previous) {
+        section.classList.add('hidden');
+        return;
+      }
+
+      section.classList.remove('hidden');
+      document.getElementById('diffSubtitle').textContent =
+        `Comparando corte ${formatDateTimeFull(current.uploadedAt)} vs. anterior ${formatDateTimeFull(previous.uploadedAt)}`;
+
+      const currMap = new Map((current.pallets || []).map((p) => [String(p.pallet), p]));
+      const prevMap = new Map((previous.pallets || []).map((p) => [String(p.pallet), p]));
+
+      const entered = [];
+      const exited = [];
+      const stayed = [];
+
+      currMap.forEach((p, id) => {
+        if (!prevMap.has(id)) {
+          entered.push(p);
+        } else {
+          const prevP = prevMap.get(id);
+          stayed.push({
+            ...p,
+            deltaCajas: Math.round((p.cajas - prevP.cajas) * 100) / 100,
+            movedCamera: prevP.bodega !== p.bodega ? `${prevP.bodega} → ${p.bodega}` : null,
+          });
+        }
+      });
+
+      prevMap.forEach((p, id) => {
+        if (!currMap.has(id)) {
+          exited.push(p);
+        }
+      });
+
+      document.getElementById('diffInCount').textContent = entered.length;
+      document.getElementById('diffOutCount').textContent = exited.length;
+      document.getElementById('diffStayCount').textContent = stayed.length;
+
+      const renderItem = (p, badgeHtml) => `
+        <div class="bg-slate-950/80 border border-slate-800 rounded-xl px-3 py-2 flex items-center justify-between gap-2">
+          <div class="min-w-0">
+            <div class="font-semibold text-slate-100">Pallet #${p.pallet} <span class="text-cyan-400 font-normal">(${p.bodega})</span></div>
+            <div class="text-[11px] text-slate-400 truncate">${p.destinatario || '—'}</div>
+          </div>
+          <div class="text-right shrink-0">
+            <div class="font-semibold text-slate-200">${formatNumber(p.cajas)} cj</div>
+            ${badgeHtml}
+          </div>
+        </div>
+      `;
+
+      document.getElementById('diffInList').innerHTML =
+        entered.length > 0
+          ? entered.map((p) => renderItem(p, `<span class="text-[10px] text-emerald-400">Nuevo</span>`)).join('')
+          : `<div class="text-slate-500 text-center py-4">Sin ingresos de pallets</div>`;
+
+      document.getElementById('diffOutList').innerHTML =
+        exited.length > 0
+          ? exited.map((p) => renderItem(p, `<span class="text-[10px] text-rose-400">Salió</span>`)).join('')
+          : `<div class="text-slate-500 text-center py-4">Sin salidas de pallets</div>`;
+
+      document.getElementById('diffStayList').innerHTML =
+        stayed.length > 0
+          ? stayed
+              .map((p) => {
+                const deltaTxt =
+                  p.deltaCajas > 0
+                    ? `<span class="text-[10px] text-emerald-400">+${p.deltaCajas} cj</span>`
+                    : p.deltaCajas < 0
+                      ? `<span class="text-[10px] text-rose-400">${p.deltaCajas} cj</span>`
+                      : `<span class="text-[10px] text-slate-500">Igual</span>`;
+                const moveTxt = p.movedCamera ? `<div class="text-[10px] text-amber-400">${p.movedCamera}</div>` : '';
+                return renderItem(p, `${deltaTxt}${moveTxt}`);
+              })
+              .join('')
+          : `<div class="text-slate-500 text-center py-4">Sin pallets en común</div>`;
+    }
+
+    function renderHistoryTable() {
+      const tbody = document.getElementById('historyTableBody');
+      if (snapshots.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="7" class="py-8 text-center text-slate-400">No hay cargas registradas todavía.</td></tr>`;
+        return;
+      }
+
+      const reversed = [...snapshots].reverse();
+      tbody.innerHTML = reversed
+        .map((snap, revIdx) => {
+          const origIdx = snapshots.length - 1 - revIdx;
+          const prevSnap = origIdx > 0 ? snapshots[origIdx - 1] : null;
+          const isSelected = snap.id === selectedSnapshotId;
+          const isLatest = origIdx === snapshots.length - 1;
+
+          const dPallets = prevSnap ? snap.totalPallets - prevSnap.totalPallets : null;
+          const dCajas = prevSnap ? Math.round((snap.totalCajas - prevSnap.totalCajas) * 100) / 100 : null;
+
+          const fmtDelta = (val, label) => {
+            if (val === null) return `<span class="text-slate-500">Base</span>`;
+            if (val > 0) return `<span class="text-emerald-400">+${formatNumber(val)} ${label}</span>`;
+            if (val < 0) return `<span class="text-rose-400">${formatNumber(val)} ${label}</span>`;
+            return `<span class="text-slate-500">0 ${label}</span>`;
+          };
+
+          const bodegasBadges = (snap.bodegas || [])
+            .map(
+              (b) =>
+                `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-800/90 border border-slate-700 text-[11px] text-slate-200">
+                  <strong class="text-cyan-400">${b.codigo}:</strong> ${formatNumber(b.pallets)}p / ${formatNumber(b.cajas)}c
+                </span>`
+            )
+            .join(' ');
+
+          return `
+            <tr class="${isSelected ? 'bg-cyan-950/25' : 'hover:bg-slate-800/40'} transition">
+              <td class="py-3 px-3 whitespace-nowrap">
+                <div class="font-semibold text-white text-xs sm:text-sm">${formatDateTimeFull(snap.uploadedAt)}</div>
+                ${isLatest ? '<span class="inline-block mt-0.5 text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400">Último</span>' : ''}
+              </td>
+              <td class="py-3 px-3 max-w-[230px]">
+                <div class="font-medium text-slate-200 truncate" title="${snap.fileName}">${snap.fileName}</div>
+                <div class="flex flex-wrap items-center gap-1.5 mt-0.5">
+                  ${snap.sheetName ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-cyan-300 font-mono">${snap.sheetName}</span>` : ''}
+                  ${snap.note ? `<span class="text-xs text-slate-400 truncate">${snap.note}</span>` : ''}
+                </div>
+              </td>
+              <td class="py-3 px-3 text-right font-bold text-cyan-400">${formatNumber(snap.totalPallets)}</td>
+              <td class="py-3 px-3 text-right font-bold text-blue-400">${formatNumber(snap.totalCajas)}</td>
+              <td class="py-3 px-3"><div class="flex flex-wrap gap-1">${bodegasBadges}</div></td>
+              <td class="py-3 px-3 text-right whitespace-nowrap text-xs font-medium">
+                <div>${fmtDelta(dPallets, 'pal')}</div>
+                <div>${fmtDelta(dCajas, 'cj')}</div>
+              </td>
+              <td class="py-3 px-3 text-right whitespace-nowrap">
+                <div class="inline-flex items-center gap-1.5">
+                  <button type="button" data-action="select" data-id="${snap.id}" class="px-2.5 py-1.5 rounded-lg text-xs font-medium ${isSelected ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/30' : 'bg-slate-800 hover:bg-slate-700 text-slate-200'} transition cursor-pointer">
+                    ${isSelected ? 'Viendo' : 'Ver'}
+                  </button>
+                  <button type="button" data-action="delete" data-id="${snap.id}" class="p-1.5 rounded-lg bg-slate-800 hover:bg-rose-600/25 text-slate-400 hover:text-rose-400 transition cursor-pointer" title="Eliminar registro">
+                    <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                  </button>
+                </div>
+              </td>
+            </tr>
+          `;
+        })
+        .join('');
+    }
+
+    function renderPalletsTable(current) {
+      const tbody = document.getElementById('palletsTableBody');
+      const countBadge = document.getElementById('palletCountBadge');
+
+      if (!current || !current.pallets) {
+        tbody.innerHTML = `<tr><td colspan="6" class="py-8 text-center text-slate-400">Sin datos de pallets en este corte.</td></tr>`;
+        countBadge.textContent = '0 pallets';
+        return;
+      }
+
+      const searchQ = (document.getElementById('palletSearchInput').value || '').toLowerCase().trim();
+      const bodegaFilter = document.getElementById('palletBodegaFilter').value || 'ALL';
+
+      const filtered = current.pallets.filter((p) => {
+        if (bodegaFilter !== 'ALL' && p.bodega !== bodegaFilter) return false;
+        if (!searchQ) return true;
+        return (
+          String(p.pallet).toLowerCase().includes(searchQ) ||
+          String(p.especie || '').toLowerCase().includes(searchQ) ||
+          String(p.destinatario || '').toLowerCase().includes(searchQ) ||
+          String(p.bodega || '').toLowerCase().includes(searchQ)
+        );
+      });
+
+      countBadge.textContent = `${filtered.length} pallets`;
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="6" class="py-8 text-center text-slate-400">No se encontraron pallets con los filtros actuales.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtered
+        .map(
+          (p) => `
+          <tr class="hover:bg-slate-800/40 transition">
+            <td class="py-3 px-3 font-bold text-white">#${p.pallet}</td>
+            <td class="py-3 px-3">
+              <span class="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-semibold bg-cyan-500/15 text-cyan-300 border border-cyan-500/20">${p.bodega}</span>
+              <span class="text-xs text-slate-400 ml-1.5 hidden sm:inline">${p.dscBodega || ''}</span>
+            </td>
+            <td class="py-3 px-3 text-right font-semibold text-blue-300">${formatNumber(p.cajas)}</td>
+            <td class="py-3 px-3 text-right text-emerald-300">${formatNumber(p.kilos, 2)} kg</td>
+            <td class="py-3 px-3 text-slate-300 text-xs">${p.especie || '—'}</td>
+            <td class="py-3 px-3 text-slate-300 text-xs max-w-[260px] truncate" title="${p.destinatario || ''}">${p.destinatario || '—'}</td>
+          </tr>
+        `
+        )
+        .join('');
+    }
+
+    // =========================================================================
+    // 7. EXPORTAR HISTORIAL A CSV Y REPORTE PDF PARA CORREO
+    // =========================================================================
+    function renderReportPreview(current, previous) {
+      const titleInput = document.getElementById('reportTitleInput');
+      const commentInput = document.getElementById('reportCommentInput');
+      if (!titleInput) return;
+
+      document.getElementById('reportPreviewTitle').textContent =
+        titleInput.value.trim() || 'Resumen de Stock Online — Cámaras y Pasillos';
+
+      const commentText = commentInput.value.trim();
+      const commentBox = document.getElementById('reportPreviewCommentBox');
+      if (commentText) {
+        document.getElementById('reportPreviewCommentText').textContent = commentText;
+        commentBox.classList.remove('hidden');
+      } else {
+        commentBox.classList.add('hidden');
+      }
+
+      if (!current) {
+        document.getElementById('reportPreviewDate').textContent = 'Sin registros';
+        document.getElementById('reportPreviewFile').textContent = '—';
+        document.getElementById('repKpiPallets').textContent = '0';
+        document.getElementById('repKpiCajas').textContent = '0';
+        document.getElementById('repKpiKilos').textContent = '0 kg';
+        document.getElementById('repKpiCamaras').textContent = '0';
+        document.getElementById('reportPreviewBodegasBody').innerHTML =
+          `<tr><td colspan="6" class="py-6 text-center text-slate-500">No hay datos disponibles para el reporte.</td></tr>`;
+        return;
+      }
+
+      document.getElementById('reportPreviewDate').textContent = formatDateTimeFull(current.uploadedAt);
+      document.getElementById('reportPreviewFile').textContent =
+        `${current.fileName}${current.sheetName ? ` (Hoja: ${current.sheetName})` : ''}`;
+
+      const dPallets = previous ? current.totalPallets - previous.totalPallets : null;
+      const dCajas = previous ? Math.round((current.totalCajas - previous.totalCajas) * 100) / 100 : null;
+
+      const fmtDeltaInline = (val) => {
+        if (val === null) return '';
+        if (val > 0) return ` <span class="text-xs font-semibold text-emerald-400">(+${formatNumber(val)})</span>`;
+        if (val < 0) return ` <span class="text-xs font-semibold text-rose-400">(${formatNumber(val)})</span>`;
+        return ` <span class="text-xs text-slate-500">(=)</span>`;
+      };
+
+      document.getElementById('repKpiPallets').innerHTML = `${formatNumber(current.totalPallets)}${fmtDeltaInline(dPallets)}`;
+      document.getElementById('repKpiCajas').innerHTML = `${formatNumber(current.totalCajas)}${fmtDeltaInline(dCajas)}`;
+      document.getElementById('repKpiKilos').textContent = `${formatNumber(current.totalKilos, 1)} kg`;
+      document.getElementById('repKpiCamaras').textContent = formatNumber((current.bodegas || []).length);
+
+      const prevMap = new Map();
+      if (previous && previous.bodegas) {
+        previous.bodegas.forEach((b) => prevMap.set(b.codigo, b));
+      }
+
+      const tbody = document.getElementById('reportPreviewBodegasBody');
+      tbody.innerHTML = (current.bodegas || [])
+        .map((b) => {
+          const prevB = prevMap.get(b.codigo);
+          const dp = prevB ? b.pallets - prevB.pallets : null;
+          const dc = prevB ? Math.round((b.cajas - prevB.cajas) * 100) / 100 : null;
+          const pct = current.totalCajas > 0 ? ((b.cajas / current.totalCajas) * 100).toFixed(1) : '0.0';
+          return `
+            <tr class="hover:bg-slate-900/60">
+              <td class="py-2.5 px-3 font-bold text-cyan-400">${b.codigo}</td>
+              <td class="py-2.5 px-3 text-slate-200">${b.descripcion || b.codigo}</td>
+              <td class="py-2.5 px-3 text-right font-semibold text-white">${formatNumber(b.pallets)}${fmtDeltaInline(dp)}</td>
+              <td class="py-2.5 px-3 text-right font-semibold text-blue-300">${formatNumber(b.cajas)}${fmtDeltaInline(dc)}</td>
+              <td class="py-2.5 px-3 text-right text-emerald-300">${formatNumber(b.kilos, 1)} kg</td>
+              <td class="py-2.5 px-3 text-right text-slate-400">${pct}%</td>
+            </tr>
+          `;
+        })
+        .join('');
+    }
+
+    function copyEmailSummaryToClipboard() {
+      const { current, previous } = getSelectedContext();
+      if (!current) {
+        showToast('No hay datos para copiar.', 'info');
+        return;
+      }
+
+      const title = document.getElementById('reportTitleInput').value.trim() || 'Resumen de Stock Online — Cámaras y Pasillos';
+      const preparedBy = document.getElementById('reportPreparedByInput').value.trim();
+      const comment = document.getElementById('reportCommentInput').value.trim();
+
+      const fmtSign = (v) => (v > 0 ? `+${formatNumber(v)}` : `${formatNumber(v)}`);
+      const dPallets = previous ? ` (${fmtSign(current.totalPallets - previous.totalPallets)} vs corte anterior)` : '';
+      const dCajas = previous ? ` (${fmtSign(Math.round((current.totalCajas - previous.totalCajas) * 100) / 100)} vs corte anterior)` : '';
+
+      const lines = [
+        `${title}`,
+        `Fecha y Hora de Actualización: ${formatDateTimeFull(current.uploadedAt)}`,
+        `Archivo Fuente: ${current.fileName}${current.sheetName ? ` [Hoja: ${current.sheetName}]` : ''}`,
+        preparedBy ? `Responsable: ${preparedBy}` : null,
+        '',
+        'RESUMEN GENERAL:',
+        `- Total Pallets: ${formatNumber(current.totalPallets)}${dPallets}`,
+        `- Total Cajas: ${formatNumber(current.totalCajas)}${dCajas}`,
+        `- Total Kilos: ${formatNumber(current.totalKilos, 1)} kg`,
+        '',
+        'DETALLE POR CÁMARA / BODEGA:',
+        ...(current.bodegas || []).map(
+          (b) =>
+            `- ${b.codigo} (${b.descripcion || b.codigo}): ${formatNumber(b.pallets)} pallets | ${formatNumber(b.cajas)} cajas | ${formatNumber(b.kilos, 1)} kg`
+        ),
+        comment ? `\nOBSERVACIONES:\n${comment}` : null,
+        '\nSe adjunta PDF con el reporte completo y evolución histórica.',
+      ].filter((l) => l !== null);
+
+      const textArea = document.createElement('textarea');
+      textArea.value = lines.join('\n');
+      textArea.style.position = 'fixed';
+      textArea.style.opacity = '0';
+      document.body.appendChild(textArea);
+      textArea.select();
+      try {
+        document.execCommand('copy');
+        showToast('Resumen copiado al portapapeles. Listo para pegar en tu correo.', 'success');
+      } catch (err) {
+        console.error('Error copiando texto:', err);
+        showToast('No se pudo copiar automáticamente el texto.', 'error');
+      }
+      document.body.removeChild(textArea);
+    }
+
+    function generateExecutivePDF() {
+      const { current, previous } = getSelectedContext();
+      if (!current) {
+        showToast('No hay datos cargados para generar el PDF.', 'info');
+        return;
+      }
+
+      if (!window.jspdf || !window.jspdf.jsPDF) {
+        showToast('La librería PDF aún está cargando. Intenta nuevamente en unos segundos.', 'error');
+        return;
+      }
+
+      const { jsPDF } = window.jspdf;
+      const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+      const pageW = pdf.internal.pageSize.getWidth();
+      const pageH = pdf.internal.pageSize.getHeight();
+      const margin = 14;
+      const contentW = pageW - margin * 2;
+
+      const reportTitle = document.getElementById('reportTitleInput').value.trim() || 'Resumen de Stock Online — Cámaras y Pasillos';
+      const preparedBy = document.getElementById('reportPreparedByInput').value.trim();
+      const comment = document.getElementById('reportCommentInput').value.trim();
+      const includeCharts = document.getElementById('pdfIncludeCharts').checked;
+      const includeMovements = document.getElementById('pdfIncludeMovements').checked;
+      const includeHistory = document.getElementById('pdfIncludeHistory').checked;
+      const includePallets = document.getElementById('pdfIncludePallets').checked;
+
+      // 1. Encabezado corporativo
+      pdf.setFillColor(15, 23, 42);
+      pdf.rect(0, 0, pageW, 34, 'F');
+      pdf.setFillColor(6, 182, 212);
+      pdf.rect(0, 34, pageW, 1.5, 'F');
+
+      pdf.setTextColor(255, 255, 255);
+      pdf.setFont('helvetica', 'bold');
+      pdf.setFontSize(15);
+      pdf.text('StockTrack Frigorífico', margin, 13);
+
+      pdf.setFont('helvetica', 'normal');
+      pdf.setFontSize(10);
+      pdf.setTextColor(186, 230, 253);
+      pdf.text(reportTitle, margin, 20);
+
+      pdf.setFontSize(8.5);
+      pdf.setTextColor(203, 213, 225);
+      const metaLeft = `Última actualización: ${formatDateTimeFull(current.uploadedAt)}  |  Archivo: ${current.fileName}`;
+      pdf.text(metaLeft.slice(0, 95), margin, 28);
+
+      if (preparedBy) {
+        pdf.setTextColor(148, 163, 184);
+        pdf.text(`Área: ${preparedBy}`, pageW - margin, 13, { align: 'right' });
+      }
+
+      let cursorY = 42;
+
+      // Observaciones ejecutivas
+      if (comment) {
+        pdf.setFillColor(241, 245, 249);
+        pdf.setDrawColor(203, 213, 225);
+        const splitComment = pdf.splitTextToSize(`Observaciones: ${comment}`, contentW - 8);
+        const boxH = splitComment.length * 4.5 + 6;
+        pdf.roundedRect(margin, cursorY, contentW, boxH, 2, 2, 'FD');
+        pdf.setTextColor(30, 41, 59);
+        pdf.setFontSize(8.5);
+        pdf.setFont('helvetica', 'normal');
+        pdf.text(splitComment, margin + 4, cursorY + 5.5);
+        cursorY += boxH + 6;
+      }
+
+      // 2. Tarjetas KPI
+      const dPallets = previous ? current.totalPallets - previous.totalPallets : null;
+      const dCajas = previous ? Math.round((current.totalCajas - previous.totalCajas) * 100) / 100 : null;
+      const dKilos = previous ? Math.round((current.totalKilos - previous.totalKilos) * 10) / 10 : null;
+
+      const fmtDeltaPdf = (v, suffix = '') => {
+        if (v === null) return 'Corte base';
+        if (v > 0) return `+${formatNumber(v, suffix === ' kg' ? 1 : 0)}${suffix} vs previo`;
+        if (v < 0) return `${formatNumber(v, suffix === ' kg' ? 1 : 0)}${suffix} vs previo`;
+        return 'Sin variación';
+      };
+
+      const kpis = [
+        { label: 'TOTAL PALLETS', val: formatNumber(current.totalPallets), sub: fmtDeltaPdf(dPallets), color: [8, 145, 178] },
+        { label: 'TOTAL CAJAS', val: formatNumber(current.totalCajas), sub: fmtDeltaPdf(dCajas), color: [37, 99, 235] },
+        { label: 'TOTAL KILOS', val: `${formatNumber(current.totalKilos, 1)} kg`, sub: fmtDeltaPdf(dKilos, ' kg'), color: [5, 150, 105] },
+        { label: 'CARGAS HISTÓRICAS', val: formatNumber(snapshots.length), sub: `${(current.bodegas || []).length} cámaras activas`, color: [217, 119, 6] },
+      ];
+
+      const cardGap = 3.5;
+      const cardW = (contentW - cardGap * 3) / 4;
+      const cardH = 22;
+
+      kpis.forEach((k, idx) => {
+        const x = margin + idx * (cardW + cardGap);
+        pdf.setFillColor(248, 250, 252);
+        pdf.setDrawColor(226, 232, 240);
+        pdf.roundedRect(x, cursorY, cardW, cardH, 2, 2, 'FD');
+
+        pdf.setFillColor(...k.color);
+        pdf.rect(x, cursorY, cardW, 1.5, 'F');
+
+        pdf.setFont('helvetica', 'bold');
+        pdf.setFontSize(7);
+        pdf.setTextColor(100, 116, 139);
+        pdf.text(k.label, x + 3, cursorY + 6.5);
+
+        pdf.setFontSize(12);
+        pdf.setTextColor(15, 23, 42);
+        pdf.text(k.val, x + 3, cursorY + 13.5);
+
+        pdf.setFont('helvetica', 'normal');
+        pdf.setFontSize(7);
+        pdf.setTextColor(71, 85, 105);
+        pdf.text(k.sub, x + 3, cursorY + 19);
+      });
+
+      cursorY += cardH + 8;
+
+      // 3. Tabla Resumen por Cámara / Bodega
+      pdf.setFont('helvetica', 'bold');
+      pdf.setFontSize(10.5);
+      pdf.setTextColor(15, 23, 42);
+      pdf.text('1. Estado por Cámara / Bodega', margin, cursorY);
+      cursorY += 3;
+
+      const prevBodMap = new Map();
+      if (previous && previous.bodegas) {
+        previous.bodegas.forEach((b) => prevBodMap.set(b.codigo, b));
+      }
+
+      const bodegaRows = (current.bodegas || []).map((b) => {
+        const pb = prevBodMap.get(b.codigo);
+        const dp = pb ? b.pallets - pb.pallets : null;
+        const dc = pb ? Math.round((b.cajas - pb.cajas) * 100) / 100 : null;
+        const pct = current.totalCajas > 0 ? `${((b.cajas / current.totalCajas) * 100).toFixed(1)}%` : '0.0%';
+        return [
+          b.codigo,
+          b.descripcion || b.codigo,
+          formatNumber(b.pallets),
+          dp === null ? '—' : dp > 0 ? `+${formatNumber(dp)}` : formatNumber(dp),
+          formatNumber(b.cajas),
+          dc === null ? '—' : dc > 0 ? `+${formatNumber(dc)}` : formatNumber(dc),
+          `${formatNumber(b.kilos, 1)} kg`,
+          pct,
+        ];
+      });
+
+      pdf.autoTable({
+        startY: cursorY,
+        margin: { left: margin, right: margin },
+        head: [['Cód.', 'Cámara / Bodega', 'Pallets', 'Var. Pal', 'Cajas', 'Var. Cj', 'Kilos', '% Cajas']],
+        body: bodegaRows,
+        theme: 'grid',
+        headStyles: { fillColor: [15, 23, 42], textColor: 255, fontSize: 8, halign: 'center' },
+        bodyStyles: { fontSize: 8, textColor: [30, 41, 59] },
+        columnStyles: {
+          0: { fontStyle: 'bold', halign: 'center' },
+          2: { halign: 'right', fontStyle: 'bold' },
+          3: { halign: 'right' },
+          4: { halign: 'right', fontStyle: 'bold' },
+          5: { halign: 'right' },
+          6: { halign: 'right' },
+          7: { halign: 'right' },
+        },
+      });
+
+      cursorY = pdf.lastAutoTable.finalY + 8;
+
+      // 4. Gráficos de evolución histórica (opcional)
+      if (includeCharts && chartCajasInstance && chartPalletsInstance) {
+        if (cursorY + 62 > pageH - 16) {
+          pdf.addPage();
+          cursorY = 18;
+        }
+        pdf.setFont('helvetica', 'bold');
+        pdf.setFontSize(10.5);
+        pdf.setTextColor(15, 23, 42);
+        pdf.text('2. Evolución Histórica por Cámara', margin, cursorY);
+        cursorY += 4;
+
+        const imgW = (contentW - 4) / 2;
+        const imgH = 48;
+
+        pdf.setFillColor(15, 23, 42);
+        pdf.roundedRect(margin, cursorY, imgW, imgH + 6, 2, 2, 'F');
+        pdf.roundedRect(margin + imgW + 4, cursorY, imgW, imgH + 6, 2, 2, 'F');
+
+        pdf.setFontSize(7.5);
+        pdf.setTextColor(226, 232, 240);
+        pdf.text('Evolución de Cajas', margin + 3, cursorY + 4.5);
+        pdf.text('Evolución de Pallets', margin + imgW + 7, cursorY + 4.5);
+
+        const imgCajas = chartCajasInstance.toBase64Image('image/png', 1);
+        const imgPallets = chartPalletsInstance.toBase64Image('image/png', 1);
+        pdf.addImage(imgCajas, 'PNG', margin + 1.5, cursorY + 5.5, imgW - 3, imgH - 1);
+        pdf.addImage(imgPallets, 'PNG', margin + imgW + 5.5, cursorY + 5.5, imgW - 3, imgH - 1);
+
+        cursorY += imgH + 13;
+      }
+
+      // 5. Movimientos de Pallets (opcional)
+      if (includeMovements && previous) {
+        if (cursorY + 35 > pageH - 16) {
+          pdf.addPage();
+          cursorY = 18;
+        }
+        const currMap = new Map((current.pallets || []).map((p) => [String(p.pallet), p]));
+        const prevMap = new Map((previous.pallets || []).map((p) => [String(p.pallet), p]));
+
+        const movRows = [];
+        currMap.forEach((p, id) => {
+          if (!prevMap.has(id)) {
+            movRows.push(['INGRESÓ', `#${p.pallet}`, p.bodega, formatNumber(p.cajas), `${formatNumber(p.kilos, 1)} kg`, p.destinatario || '—']);
+          }
+        });
+        prevMap.forEach((p, id) => {
+          if (!currMap.has(id)) {
+            movRows.push(['SALIÓ', `#${p.pallet}`, p.bodega, formatNumber(p.cajas), `${formatNumber(p.kilos, 1)} kg`, p.destinatario || '—']);
+          }
+        });
+
+        pdf.setFont('helvetica', 'bold');
+        pdf.setFontSize(10.5);
+        pdf.setTextColor(15, 23, 42);
+        pdf.text(`Movimientos de Pallets vs. Corte Anterior (${formatDateTimeShort(previous.uploadedAt)})`, margin, cursorY);
+        cursorY += 3;
+
+        if (movRows.length === 0) {
+          pdf.setFont('helvetica', 'italic');
+          pdf.setFontSize(8.5);
+          pdf.setTextColor(100, 116, 139);
+          pdf.text('No se registraron ingresos ni salidas de pallets respecto al corte anterior.', margin, cursorY + 4);
+          cursorY += 10;
+        } else {
+          pdf.autoTable({
+            startY: cursorY,
+            margin: { left: margin, right: margin },
+            head: [['Movimiento', 'Pallet', 'Cámara', 'Cajas', 'Kilos', 'Destinatario']],
+            body: movRows,
+            theme: 'striped',
+            headStyles: { fillColor: [30, 41, 59], textColor: 255, fontSize: 7.5 },
+            bodyStyles: { fontSize: 7.5 },
+            didParseCell: (data) => {
+              if (data.section === 'body' && data.column.index === 0) {
+                data.cell.styles.fontStyle = 'bold';
+                data.cell.styles.textColor = data.cell.raw === 'INGRESÓ' ? [5, 150, 105] : [225, 29, 72];
+              }
+            },
+          });
+          cursorY = pdf.lastAutoTable.finalY + 8;
+        }
+      }
+
+      // 6. Historial Reciente de Cargas (opcional)
+      if (includeHistory && snapshots.length > 0) {
+        if (cursorY + 35 > pageH - 16) {
+          pdf.addPage();
+          cursorY = 18;
+        }
+        pdf.setFont('helvetica', 'bold');
+        pdf.setFontSize(10.5);
+        pdf.setTextColor(15, 23, 42);
+        pdf.text('Historial Reciente de Cargas', margin, cursorY);
+        cursorY += 3;
+
+        const recentSnaps = [...snapshots].reverse().slice(0, 12);
+        const histRows = recentSnaps.map((s) => [
+          formatDateTimeFull(s.uploadedAt),
+          s.fileName,
+          formatNumber(s.totalPallets),
+          formatNumber(s.totalCajas),
+          (s.bodegas || []).map((b) => `${b.codigo}: ${b.pallets}p/${b.cajas}c`).join(' | '),
+        ]);
+
+        pdf.autoTable({
+          startY: cursorY,
+          margin: { left: margin, right: margin },
+          head: [['Fecha y Hora', 'Archivo', 'Pallets', 'Cajas', 'Desglose Cámaras']],
+          body: histRows,
+          theme: 'grid',
+          headStyles: { fillColor: [15, 23, 42], textColor: 255, fontSize: 7.5 },
+          bodyStyles: { fontSize: 7.5 },
+          columnStyles: {
+            2: { halign: 'right', fontStyle: 'bold' },
+            3: { halign: 'right', fontStyle: 'bold' },
+          },
+        });
+        cursorY = pdf.lastAutoTable.finalY + 8;
+      }
+
+      // 7. Detalle completo de pallets (opcional)
+      if (includePallets && current.pallets && current.pallets.length > 0) {
+        if (cursorY + 35 > pageH - 16) {
+          pdf.addPage();
+          cursorY = 18;
+        }
+        pdf.setFont('helvetica', 'bold');
+        pdf.setFontSize(10.5);
+        pdf.setTextColor(15, 23, 42);
+        pdf.text(`Detalle de Pallets del Corte (${current.pallets.length} pallets)`, margin, cursorY);
+        cursorY += 3;
+
+        const palletRows = current.pallets.map((p) => [
+          `#${p.pallet}`,
+          p.bodega,
+          formatNumber(p.cajas),
+          `${formatNumber(p.kilos, 1)} kg`,
+          p.especie || '—',
+          p.destinatario || '—',
+        ]);
+
+        pdf.autoTable({
+          startY: cursorY,
+          margin: { left: margin, right: margin },
+          head: [['Pallet', 'Cámara', 'Cajas', 'Kilos', 'Especie', 'Destinatario']],
+          body: palletRows,
+          theme: 'striped',
+          headStyles: { fillColor: [15, 23, 42], textColor: 255, fontSize: 7.5 },
+          bodyStyles: { fontSize: 7.2 },
+          columnStyles: {
+            0: { fontStyle: 'bold' },
+            2: { halign: 'right' },
+            3: { halign: 'right' },
+          },
+        });
+      }
+
+      // Pie de página en todas las páginas
+      const totalPages = pdf.internal.getNumberOfPages();
+      const generatedAt = formatDateTimeFull(getLocalNowIso());
+      for (let i = 1; i <= totalPages; i++) {
+        pdf.setPage(i);
+        pdf.setDrawColor(226, 232, 240);
+        pdf.line(margin, pageH - 11, pageW - margin, pageH - 11);
+        pdf.setFont('helvetica', 'normal');
+        pdf.setFontSize(7.5);
+        pdf.setTextColor(100, 116, 139);
+        pdf.text(`Generado por StockTrack Frigorífico el ${generatedAt}`, margin, pageH - 6.5);
+        pdf.text(`Página ${i} de ${totalPages}`, pageW - margin, pageH - 6.5, { align: 'right' });
+      }
+
+      const safeDate = (current.uploadedAt || getLocalNowIso()).slice(0, 16).replace(/[:T]/g, '-');
+      pdf.save(`Resumen_Stock_Camaras_${safeDate}.pdf`);
+      showToast('Reporte PDF descargado. Ya puedes adjuntarlo en tu correo.', 'success');
+    }
+
+    function exportHistoryToCSV() {
+      if (snapshots.length === 0) {
+        showToast('No hay historial para exportar.', 'info');
+        return;
+      }
+
+      const headers = [
+        'Fecha_Hora',
+        'Archivo',
+        'Hoja',
+        'Nota',
+        'Total_Pallets',
+        'Total_Cajas',
+        'Total_Kilos',
+        'Codigo_Bodega',
+        'Descripcion_Bodega',
+        'Bodega_Pallets',
+        'Bodega_Cajas',
+        'Bodega_Kilos',
+      ];
+
+      const escapeCsv = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+      const rows = [headers.join(',')];
+
+      snapshots.forEach((s) => {
+        (s.bodegas || []).forEach((b) => {
+          rows.push(
+            [
+              escapeCsv(formatDateTimeFull(s.uploadedAt)),
+              escapeCsv(s.fileName),
+              escapeCsv(s.sheetName || ''),
+              escapeCsv(s.note || ''),
+              s.totalPallets,
+              s.totalCajas,
+              s.totalKilos,
+              escapeCsv(b.codigo),
+              escapeCsv(b.descripcion),
+              b.pallets,
+              b.cajas,
+              b.kilos,
+            ].join(',')
+          );
+        });
+      });
+
+      const blob = new Blob(['\uFEFF' + rows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `Historial_StockTrack_${getLocalNowIso().slice(0, 10)}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast('Historial exportado correctamente a CSV.', 'success');
+    }
+
+    // =========================================================================
+    // 8. LÓGICA DEL MODAL DE CARGA Y SELECTOR INTELIGENTE DE HOJAS
+    // =========================================================================
+    const uploadModal = document.getElementById('uploadModal');
+    const dropZone = document.getElementById('dropZone');
+    const fileInput = document.getElementById('fileInput');
+    const uploadNoteInput = document.getElementById('uploadNoteInput');
+    const uploadDateTimeInput = document.getElementById('uploadDateTimeInput');
+    const sheetSelectorContainer = document.getElementById('sheetSelectorContainer');
+    const sheetSelector = document.getElementById('sheetSelector');
+    const sheetAlertBanner = document.getElementById('sheetAlertBanner');
+    const sheetAlertText = document.getElementById('sheetAlertText');
+    const uploadErrorBox = document.getElementById('uploadErrorBox');
+    const uploadErrorText = document.getElementById('uploadErrorText');
+    const uploadPreviewBox = document.getElementById('uploadPreviewBox');
+    const btnConfirmUpload = document.getElementById('btnConfirmUpload');
+    const selectedFileNameBadge = document.getElementById('selectedFileNameBadge');
+
+    function resetUploadModal() {
+      pendingParsedSnapshot = null;
+      currentUploadFileName = '';
+      currentSheetAnalyses = [];
+      currentRecommendedSheet = null;
+      fileInput.value = '';
+      uploadNoteInput.value = '';
+      uploadDateTimeInput.value = toDateTimeLocalValue(getLocalNowIso());
+      selectedFileNameBadge.classList.add('hidden');
+      selectedFileNameBadge.textContent = '';
+      sheetSelectorContainer.classList.add('hidden');
+      sheetSelector.innerHTML = '';
+      sheetAlertBanner.classList.add('hidden');
+      uploadErrorBox.classList.add('hidden');
+      uploadPreviewBox.classList.add('hidden');
+      btnConfirmUpload.disabled = true;
+    }
+
+    function openUploadModal() {
+      resetUploadModal();
+      uploadModal.classList.remove('hidden');
+      if (typeof lucide !== 'undefined') lucide.createIcons();
+    }
+
+    function closeUploadModal() {
+      uploadModal.classList.add('hidden');
+    }
+
+    function evaluateSelectedSheet(sheetName) {
+      const analysis = currentSheetAnalyses.find((a) => a.name === sheetName);
+      if (!analysis) return;
+
+      uploadErrorBox.classList.add('hidden');
+      uploadPreviewBox.classList.add('hidden');
+      btnConfirmUpload.disabled = true;
+      pendingParsedSnapshot = null;
+
+      // Mostrar alerta contextual sobre la hoja
+      if (analysis.isPivot) {
+        sheetAlertBanner.className = 'rounded-xl p-3 text-xs flex items-start gap-2 bg-amber-950/60 border border-amber-500/40 text-amber-200';
+        sheetAlertText.textContent =
+          'Atención: Esta pestaña parece ser una Tabla Dinámica o resumen agrupado. Para evitar diferencias en el conteo de cajas, te recomendamos elegir la hoja base (ej. stock-online).';
+        sheetAlertBanner.classList.remove('hidden');
+      } else if (currentSheetAnalyses.length > 1 && sheetName === currentRecommendedSheet) {
+        sheetAlertBanner.className = 'rounded-xl p-3 text-xs flex items-start gap-2 bg-cyan-950/50 border border-cyan-500/30 text-cyan-200';
+        sheetAlertText.textContent =
+          `Se detectaron ${currentSheetAnalyses.length} pestañas y se seleccionó automáticamente "${sheetName}" como la base de datos recomendada.`;
+        sheetAlertBanner.classList.remove('hidden');
+      } else {
+        sheetAlertBanner.classList.add('hidden');
+      }
+
+      try {
+        const result = parseSheetToSnapshot(
+          analysis,
+          currentUploadFileName,
+          uploadNoteInput.value,
+          uploadDateTimeInput.value
+        );
+        pendingParsedSnapshot = result.snapshot;
+
+        // Actualizar vista previa
+        document.getElementById('previewTimestamp').textContent = formatDateTimeFull(result.snapshot.uploadedAt);
+        document.getElementById('previewPallets').textContent = formatNumber(result.snapshot.totalPallets);
+        document.getElementById('previewCajas').textContent = formatNumber(result.snapshot.totalCajas);
+        document.getElementById('previewKilos').textContent = `${formatNumber(result.snapshot.totalKilos, 1)} kg`;
+
+        document.getElementById('previewBodegasList').innerHTML = result.snapshot.bodegas
+          .map(
+            (b) =>
+              `<span class="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-slate-200">
+                <strong class="text-cyan-400">${b.codigo}</strong>: ${formatNumber(b.pallets)} pallets · ${formatNumber(b.cajas)} cajas
+              </span>`
+          )
+          .join('');
+
+        // Actualizar auditoría de lectura
+        document.getElementById('auditSheetName').textContent = `Hoja: ${result.audit.sheetName}`;
+        document.getElementById('auditColumns').textContent = `Columnas detectadas: ${result.audit.detectedColumns.join(' · ')}`;
+        document.getElementById('auditStats').innerHTML = `
+          <span>Modo: <strong class="text-slate-100">${result.audit.calcMode}</strong></span>
+          <span>Filas válidas: <strong class="text-emerald-400">${formatNumber(result.audit.validRows)}</strong></span>
+          <span>Ignoradas/Totales: <strong class="text-slate-400">${formatNumber(result.audit.ignoredRows)}</strong></span>
+        `;
+
+        uploadPreviewBox.classList.remove('hidden');
+        btnConfirmUpload.disabled = false;
+      } catch (err) {
+        uploadErrorText.textContent = err.message || 'Error al procesar esta hoja.';
+        uploadErrorBox.classList.remove('hidden');
+      }
+
+      if (typeof lucide !== 'undefined') lucide.createIcons();
+    }
+
+    async function handleFileSelection(file) {
+      if (!file) return;
+
+      const validExt = /\.(xlsx|xls|csv)$/i;
+      if (!validExt.test(file.name)) {
+        uploadErrorText.textContent = 'Formato no soportado. Por favor sube un archivo .xlsx, .xls o .csv.';
+        uploadErrorBox.classList.remove('hidden');
+        return;
+      }
+
+      currentUploadFileName = file.name;
+      selectedFileNameBadge.textContent = file.name;
+      selectedFileNameBadge.classList.remove('hidden');
+
+      // Sugerir fecha extraída del nombre de archivo si existe
+      const extractedTs = extractTimestampFromFilename(file.name);
+      uploadDateTimeInput.value = toDateTimeLocalValue(extractedTs || getLocalNowIso());
+
+      try {
+        const buffer = await file.arrayBuffer();
+        const workbook = XLSX.read(buffer, { type: 'array' });
+        const { analyses, recommendedName } = analyzeWorkbookSheets(workbook);
+
+        currentSheetAnalyses = analyses;
+        currentRecommendedSheet = recommendedName;
+
+        sheetSelector.innerHTML = analyses
+          .map((a) => {
+            const tag = a.name === recommendedName
+              ? ' ★ Base recomendada'
+              : a.isPivot
+                ? ' ⚠ Posible Tabla Dinámica'
+                : '';
+            return `<option value="${a.name}">${a.name} (${formatNumber(a.totalRows)} filas)${tag}</option>`;
+          })
+          .join('');
+
+        sheetSelector.value = recommendedName || analyses[0]?.name || '';
+        sheetSelectorContainer.classList.remove('hidden');
+
+        evaluateSelectedSheet(sheetSelector.value);
+      } catch (err) {
+        console.error('Error leyendo archivo:', err);
+        uploadErrorText.textContent = 'No se pudo leer el archivo. Verifica que sea un Excel o CSV válido.';
+        uploadErrorBox.classList.remove('hidden');
+      }
+    }
+
+    // =========================================================================
+    // 9. EVENT LISTENERS E INICIALIZACIÓN
+    // =========================================================================
+    document.getElementById('btnOpenUpload').addEventListener('click', openUploadModal);
+    document.getElementById('btnCloseUploadModal').addEventListener('click', closeUploadModal);
+    document.getElementById('btnCancelUpload').addEventListener('click', closeUploadModal);
+    document.getElementById('btnExportCsv').addEventListener('click', exportHistoryToCSV);
+    document.getElementById('btnQuickReportPdf').addEventListener('click', () => {
+      setActiveTab('report');
+      const { current, previous } = getSelectedContext();
+      renderReportPreview(current, previous);
+      const section = document.getElementById('bottomTabsSection');
+      if (section) {
+        section.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    });
+
+    // Drag & Drop y Selector de Archivo
+    dropZone.addEventListener('click', () => fileInput.click());
+    dropZone.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      dropZone.classList.add('border-cyan-400', 'bg-cyan-950/20');
+    });
+    dropZone.addEventListener('dragleave', () => {
+      dropZone.classList.remove('border-cyan-400', 'bg-cyan-950/20');
+    });
+    dropZone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dropZone.classList.remove('border-cyan-400', 'bg-cyan-950/20');
+      if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+        handleFileSelection(e.dataTransfer.files[0]);
+      }
+    });
+    fileInput.addEventListener('change', (e) => {
+      if (e.target.files && e.target.files[0]) {
+        handleFileSelection(e.target.files[0]);
+      }
+    });
+
+    // Recalcular vista previa si cambia hoja, fecha o nota
+    sheetSelector.addEventListener('change', () => {
+      evaluateSelectedSheet(sheetSelector.value);
+    });
+    uploadDateTimeInput.addEventListener('change', () => {
+      if (currentSheetAnalyses.length > 0 && sheetSelector.value) {
+        evaluateSelectedSheet(sheetSelector.value);
+      }
+    });
+    uploadNoteInput.addEventListener('input', () => {
+      if (pendingParsedSnapshot) {
+        pendingParsedSnapshot.note = uploadNoteInput.value.trim();
+      }
+    });
+
+    // Confirmar y Guardar Corte
+    btnConfirmUpload.addEventListener('click', async () => {
+      if (!pendingParsedSnapshot) return;
+      btnConfirmUpload.disabled = true;
+      btnConfirmUpload.textContent = 'Guardando...';
+      try {
+        await saveSnapshotToStore(pendingParsedSnapshot);
+        closeUploadModal();
+        showToast('Nuevo corte guardado en el historial correctamente.', 'success');
+      } catch (err) {
+        console.error('Error guardando corte:', err);
+        showToast('Ocurrió un error al guardar el corte.', 'error');
+      } finally {
+        btnConfirmUpload.disabled = false;
+        btnConfirmUpload.textContent = 'Confirmar y Guardar Corte';
+      }
+    });
+
+    // Modal de Eliminación
+    const deleteModal = document.getElementById('deleteModal');
+    document.getElementById('btnCancelDelete').addEventListener('click', () => {
+      pendingDeleteId = null;
+      deleteModal.classList.add('hidden');
+    });
+    document.getElementById('btnConfirmDelete').addEventListener('click', async () => {
+      if (!pendingDeleteId) return;
+      try {
+        await deleteSnapshotFromStore(pendingDeleteId);
+        showToast('Registro histórico eliminado.', 'info');
+      } catch (err) {
+        console.error('Error eliminando registro:', err);
+        showToast('No se pudo eliminar el registro.', 'error');
+      } finally {
+        pendingDeleteId = null;
+        deleteModal.classList.add('hidden');
+      }
+    });
+
+    // Listeners Tabs
+    const tabBtnHistory = document.getElementById('tabBtnHistory');
+    const tabBtnPallets = document.getElementById('tabBtnPallets');
+    const tabBtnReport = document.getElementById('tabBtnReport');
+    const tabPanelHistory = document.getElementById('tabPanelHistory');
+    const tabPanelPallets = document.getElementById('tabPanelPallets');
+    const tabPanelReport = document.getElementById('tabPanelReport');
+
+    function setActiveTab(tab) {
+      const activeCls = 'tab-btn px-4 py-2.5 text-sm font-semibold rounded-t-xl border-b-2 border-cyan-400 text-cyan-400 transition whitespace-nowrap cursor-pointer inline-flex items-center gap-1.5';
+      const inactiveCls = 'tab-btn px-4 py-2.5 text-sm font-semibold rounded-t-xl border-b-2 border-transparent text-slate-400 hover:text-slate-200 transition whitespace-nowrap cursor-pointer inline-flex items-center gap-1.5';
+
+      tabBtnHistory.className = tab === 'history' ? activeCls : inactiveCls;
+      tabBtnPallets.className = tab === 'pallets' ? activeCls : inactiveCls;
+      tabBtnReport.className = tab === 'report' ? activeCls : inactiveCls;
+
+      tabPanelHistory.classList.toggle('hidden', tab !== 'history');
+      tabPanelPallets.classList.toggle('hidden', tab !== 'pallets');
+      tabPanelReport.classList.toggle('hidden', tab !== 'report');
+    }
+
+    tabBtnHistory.addEventListener('click', () => setActiveTab('history'));
+    tabBtnPallets.addEventListener('click', () => setActiveTab('pallets'));
+    tabBtnReport.addEventListener('click', () => {
+      setActiveTab('report');
+      const { current, previous } = getSelectedContext();
+      renderReportPreview(current, previous);
+    });
+
+    // Listeners Reporte PDF / Correo
+    document.getElementById('reportTitleInput').addEventListener('input', () => {
+      const { current, previous } = getSelectedContext();
+      renderReportPreview(current, previous);
+    });
+    document.getElementById('reportCommentInput').addEventListener('input', () => {
+      const { current, previous } = getSelectedContext();
+      renderReportPreview(current, previous);
+    });
+    document.getElementById('btnCopyEmailSummary').addEventListener('click', copyEmailSummaryToClipboard);
+    document.getElementById('btnDownloadPdf').addEventListener('click', generateExecutivePDF);
+
+    // Listeners Filtros y Acciones de Tabla
+    document.getElementById('chartBodegaFilter').addEventListener('change', renderCharts);
+    document.getElementById('toggleTotalLine').addEventListener('change', renderCharts);
+
+    document.getElementById('palletSearchInput').addEventListener('input', () => {
+      renderPalletsTable(getSelectedContext().current);
+    });
+    document.getElementById('palletBodegaFilter').addEventListener('change', () => {
+      renderPalletsTable(getSelectedContext().current);
+    });
+
+    document.getElementById('historyTableBody').addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-action]');
+      if (!btn) return;
+      const action = btn.dataset.action;
+      const id = btn.dataset.id;
+
+      if (action === 'select') {
+        selectedSnapshotId = id;
+        renderAll();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      } else if (action === 'delete') {
+        pendingDeleteId = id;
+        const target = snapshots.find((s) => s.id === id);
+        document.getElementById('deleteModalMessage').textContent = target
+          ? `¿Seguro que deseas eliminar el corte del ${formatDateTimeFull(target.uploadedAt)} (${target.fileName})? Esta acción no se puede deshacer.`
+          : '¿Seguro que deseas eliminar este corte del historial?';
+        deleteModal.classList.remove('hidden');
+        if (typeof lucide !== 'undefined') lucide.createIcons();
+      }
+    });
+
+    // Iniciar aplicación
+    initStorage();
+  </script>
+</body>
+</html>
